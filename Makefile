@@ -2,9 +2,10 @@ APP := CxWhip.app
 BIN := $(APP)/Contents/MacOS/CxWhip
 INSTALL_APP := $(HOME)/Applications/CxWhip.app
 SOURCES := $(wildcard Sources/*.swift)
-SWIFTC := swiftc -swift-version 5 -O -warnings-as-errors -framework AppKit -framework QuartzCore
+FRAMEWORKS := -framework AppKit -framework QuartzCore
+SWIFTC := swiftc -swift-version 5 -O -warnings-as-errors $(FRAMEWORKS)
 
-.PHONY: all build test install uninstall gif run clean
+.PHONY: all build universal release-zip test install uninstall gif run clean
 
 all: build
 
@@ -15,6 +16,20 @@ $(BIN): $(SOURCES) Info.plist Makefile
 	cp Info.plist $(APP)/Contents/Info.plist
 	$(SWIFTC) $(SOURCES) -o $(BIN)
 	codesign --force --sign - $(APP)
+
+universal: $(SOURCES) Info.plist Makefile
+	@mkdir -p $(APP)/Contents/MacOS dist
+	cp Info.plist $(APP)/Contents/Info.plist
+	swiftc -swift-version 5 -O -warnings-as-errors -target arm64-apple-macos12.0 $(FRAMEWORKS) $(SOURCES) -o dist/CxWhip-arm64
+	swiftc -swift-version 5 -O -warnings-as-errors -target x86_64-apple-macos12.0 $(FRAMEWORKS) $(SOURCES) -o dist/CxWhip-x86_64
+	lipo -create dist/CxWhip-arm64 dist/CxWhip-x86_64 -output $(BIN)
+	rm -f dist/CxWhip-arm64 dist/CxWhip-x86_64
+	codesign --force --sign - $(APP)
+
+release-zip: universal
+	@mkdir -p dist
+	rm -f dist/CxWhip-macOS.zip
+	ditto -c -k --sequesterRsrc --keepParent $(APP) dist/CxWhip-macOS.zip
 
 test: build
 	$(BIN) --test
@@ -41,4 +56,4 @@ run: build
 	open $(APP)
 
 clean:
-	rm -rf $(APP)
+	rm -rf $(APP) dist

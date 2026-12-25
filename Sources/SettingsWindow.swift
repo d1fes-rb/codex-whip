@@ -25,6 +25,7 @@ final class SettingsWindowController: NSWindowController {
         var onResetPosition: () -> Void
         var onTogglePause: () -> Void
         var onRunDemo: () -> Void
+        var onUninstall: () -> Void
     }
 
     private let callbacks: Callbacks
@@ -44,7 +45,7 @@ final class SettingsWindowController: NSWindowController {
     init(callbacks: Callbacks) {
         self.callbacks = callbacks
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 410, height: 500),
+            contentRect: NSRect(x: 0, y: 0, width: 410, height: 536),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -215,6 +216,16 @@ final class SettingsWindowController: NSWindowController {
         footer.translatesAutoresizingMaskIntoConstraints = false
         footer.widthAnchor.constraint(equalToConstant: 370).isActive = true
         root.addArrangedSubview(footer)
+
+        let uninstallBtn = NSButton(title: "Uninstall CxWhip…", target: self, action: #selector(uninstallClicked))
+        uninstallBtn.bezelStyle = .rounded
+        if #available(macOS 12.0, *) {
+            uninstallBtn.hasDestructiveAction = true
+        }
+        let uninstallRow = NSStackView(views: [uninstallBtn])
+        uninstallRow.orientation = .horizontal
+        uninstallRow.alignment = .centerY
+        root.addArrangedSubview(uninstallRow)
     }
 
     private func makeSectionLabel(_ title: String) -> NSTextField {
@@ -279,5 +290,9 @@ final class SettingsWindowController: NSWindowController {
 
     @objc private func demoClicked() {
         callbacks.onRunDemo()
+    }
+
+    @objc private func uninstallClicked() {
+        callbacks.onUninstall()
     }
 }

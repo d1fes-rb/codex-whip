@@ -1,5 +1,14 @@
 # CxWhip
 
+<p>
+  <a href="https://github.com/d1fes-rb/codex-whip/releases/latest/download/CxWhip-macOS.zip">
+    <img src="https://img.shields.io/badge/Download-CxWhip%20for%20macOS-2ea44f?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS" />
+  </a>
+  <img src="https://img.shields.io/badge/macOS-12%2B-111111?style=for-the-badge" alt="macOS 12+" />
+  <img src="https://img.shields.io/badge/Dependencies-Zero-0a84ff?style=for-the-badge" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License" />
+</p>
+
 A lightweight native macOS Swift overlay that keeps an impatient flat-vector cowboy beside your terminal when OpenAI Codex CLI is running. Built with pure `AppKit` + `QuartzCore` — zero Node.js, zero Python, zero macOS permissions, visual-only, and `~0%` idle CPU.
 
 <p align="center">
@@ -16,7 +25,7 @@ A lightweight native macOS Swift overlay that keeps an impatient flat-vector cow
 - **Zero bloat**: pure Swift, visual-only, `0.0%` idle CPU, no Accessibility or Screen Recording prompts.
 
 <details>
-<summary><b>All 6 scene screenshots</b></summary>
+<summary><b>📸 All 6 scene screenshots</b></summary>
 <br />
 <table>
   <tr>
@@ -48,7 +57,21 @@ A lightweight native macOS Swift overlay that keeps an impatient flat-vector cow
 
 ## Install
 
-Requires macOS 12+ and Xcode Command Line Tools (`swiftc`).
+### 1-Line Install (Recommended — no Gatekeeper warning)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/d1fes-rb/codex-whip/main/install.sh | bash
+```
+
+Downloads the pre-built Universal (`arm64` + `x86_64`) app from the latest release (or builds cleanly from source if no release zip is available), installs it into `~/Applications/CxWhip.app`, links `~/.local/bin/cxwhip`, and launches it.
+
+### Manual Download
+
+Click **[Download for macOS](https://github.com/d1fes-rb/codex-whip/releases/latest/download/CxWhip-macOS.zip)** above → unzip → drag `CxWhip.app` into `Applications` → open it.
+
+*(If macOS blocks the unsigned app on first launch, run `xattr -cr /Applications/CxWhip.app` once.)*
+
+### Build from Source
 
 ```bash
 git clone https://github.com/d1fes-rb/codex-whip.git
@@ -57,13 +80,10 @@ make test
 make install
 ```
 
-Make sure `~/.local/bin` is on your `PATH`. Start it with `open -g ~/Applications/CxWhip.app` (or toggle **Launch at Login** from the right-click menu or `Settings…`).
+## Uninstall
 
-To uninstall:
-
-```bash
-make uninstall
-```
+- **Finder:** quit CxWhip and drag `CxWhip.app` from `Applications` to Trash.
+- **1-click full cleanup:** right-click the cowboy → **`Settings…`** → **`Uninstall CxWhip…`** (or run `cxwhip uninstall`). Removes Launch at Login, `~/.local/bin/cxwhip`, saved preferences, and moves `CxWhip.app` to Trash.
 
 ## Usage
 
@@ -90,6 +110,7 @@ Or right-click the cowboy directly for instant scenes, **Settings…**, **Pause 
 | `cxwhip settings` | Open the native `CxWhip Settings` window |
 | `cxwhip on` / `off` | Enable or disable auto-whip overlay |
 | `cxwhip status` | Show running status and PID |
+| `cxwhip uninstall` | Quit and remove CxWhip completely |
 | `cxwhip quit` | Stop the background `CxWhip.app` process |
 
 ## Supported Terminals

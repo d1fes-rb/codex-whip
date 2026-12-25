@@ -1,4 +1,5 @@
 CxWhip.app/
+dist/
 .DS_Store
 build/
 *.swp

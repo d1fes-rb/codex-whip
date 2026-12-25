@@ -72,6 +72,7 @@ enum CxWhipCommand: String, CaseIterable {
     case resume
     case settings
     case status
+    case uninstall
     case quit
 
     static func parse(_ arg: String) -> CxWhipCommand? {
@@ -236,6 +237,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 },
                 onRunDemo: { [weak self] in
                     self?.execute(.demo)
+                },
+                onUninstall: { [weak self] in
+                    self?.performUninstall(interactive: true)
                 }
             )
             settingsController = SettingsWindowController(callbacks: callbacks)
@@ -447,6 +451,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func performUninstall(interactive: Bool) {
+        if interactive {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Uninstall CxWhip?"
+            alert.informativeText = "This will quit CxWhip, remove Launch at Login, remove ~/.local/bin/cxwhip, clear saved settings, and move CxWhip.app from Applications to the Trash."
+            alert.addButton(withTitle: "Uninstall")
+            alert.addButton(withTitle: "Cancel")
+            if #available(macOS 12.0, *) {
+                alert.buttons.first?.hasDestructiveAction = true
+            }
+            if alert.runModal() != .alertFirstButtonReturn {
+                return
+            }
+        }
+        try? launchAgent.setEnabled(false, executablePath: "")
+        let fm = FileManager.default
+        let binLink = fm.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/cxwhip")
+        try? fm.removeItem(at: binLink)
+
+        let defaults = UserDefaults.standard
+        for key in [
+            PrefKey.preset, PrefKey.enabled, PrefKey.showBubbles,
+            PrefKey.showWhenIdle, PrefKey.onlyWhenCodexRuns,
+            PrefKey.cowboyScale, PrefKey.enabledAutoScenes,
+            PrefKey.relX, PrefKey.relY
+        ] {
+            defaults.removeObject(forKey: key)
+        }
+
+        if let appURL = resolveAppBundleURL() {
+            let stdPath = appURL.standardizedFileURL.path
+            let userApps = fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications").standardizedFileURL.path
+            if stdPath.hasPrefix(userApps + "/") || stdPath.hasPrefix("/Applications/") {
+                try? fm.trashItem(at: appURL, resultingItemURL: nil)
+            }
+        }
+        NSApp.terminate(nil)
+    }
+
     @objc private func menuQuit() {
         NSApp.terminate(nil)
     }
@@ -577,6 +621,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openSettingsWindow()
             return
         case .status:
+            return
+        case .uninstall:
+            performUninstall(interactive: false)
             return
         case .quit:
             NSApp.terminate(nil)
@@ -736,11 +783,47 @@ func printUsage() {
       settings        Open native Settings window
       on | off        Enable or disable overlay
       status          Show running status, PID, and resolved bundle path
+      uninstall       Remove LaunchAgent, CLI symlink, prefs, and Applications bundle
       quit            Stop background CxWhip.app
     """)
 }
 
+func performCLIUninstall() {
+    for app in NSRunningApplication.runningApplications(withBundleIdentifier: cxWhipBundleID) {
+        app.terminate()
+    }
+    Thread.sleep(forTimeInterval: 0.25)
+    for app in NSRunningApplication.runningApplications(withBundleIdentifier: cxWhipBundleID) {
+        app.forceTerminate()
+    }
+    let fm = FileManager.default
+    let launchAgent = LaunchAgentManager()
+    try? launchAgent.setEnabled(false, executablePath: "")
+    let binLink = fm.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/cxwhip")
+    try? fm.removeItem(at: binLink)
+    let defaults = UserDefaults.standard
+    for key in [
+        PrefKey.preset, PrefKey.enabled, PrefKey.showBubbles,
+        PrefKey.showWhenIdle, PrefKey.onlyWhenCodexRuns,
+        PrefKey.cowboyScale, PrefKey.enabledAutoScenes,
+        PrefKey.relX, PrefKey.relY
+    ] {
+        defaults.removeObject(forKey: key)
+    }
+    for candidate in [
+        fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications/CxWhip.app"),
+        URL(fileURLWithPath: "/Applications/CxWhip.app")
+    ] where fm.fileExists(atPath: candidate.path) {
+        try? fm.trashItem(at: candidate, resultingItemURL: nil)
+    }
+    print("CxWhip uninstalled.")
+}
+
 func sendCommand(_ cmd: CxWhipCommand) {
+    if cmd == .uninstall {
+        performCLIUninstall()
+        return
+    }
     let running = NSRunningApplication.runningApplications(withBundleIdentifier: cxWhipBundleID)
     if cmd == .status {
         let bundlePath = resolveAppBundleURL()?.path ?? "not found"
@@ -918,6 +1001,7 @@ func runTests() -> Int32 {
     precondition(CxWhipCommand.parse("pause") == .pause)
     precondition(CxWhipCommand.parse("resume") == .resume)
     precondition(CxWhipCommand.parse("status") == .status)
+    precondition(CxWhipCommand.parse("uninstall") == .uninstall)
     precondition(CxWhipCommand.parse("invalid") == nil)
     if let bundleURL = resolveAppBundleURL() {
         precondition(bundleURL.pathExtension == "app" && FileManager.default.fileExists(atPath: bundleURL.path))
