@@ -3,6 +3,7 @@ import AppKit
 final class SettingsWindowController: NSWindowController {
     struct Snapshot {
         var preset: ThresholdPreset
+        var customStepSeconds: TimeInterval?
         var cowboyScale: CowboyScale
         var onlyWhenCodexRuns: Bool
         var showWhenIdle: Bool
@@ -15,6 +16,7 @@ final class SettingsWindowController: NSWindowController {
 
     struct Callbacks {
         var onPresetChange: (ThresholdPreset) -> Void
+        var onCustomSpeedChange: (TimeInterval) -> Void
         var onScaleChange: (CowboyScale) -> Void
         var onOnlyWhenCodexRunsChange: (Bool) -> Void
         var onShowWhenIdleChange: (Bool) -> Void
@@ -32,6 +34,8 @@ final class SettingsWindowController: NSWindowController {
     private var hasCentered = false
 
     private let speedSegment = NSSegmentedControl()
+    private let customSpeedSlider = NSSlider(value: 15, minValue: 3, maxValue: 120, target: nil, action: nil)
+    private let customSpeedValue = NSTextField(labelWithString: "15s")
     private let orderLabel = NSTextField(labelWithString: "")
     private let sizeSegment = NSSegmentedControl()
     private let onlyCodexCheck = NSButton(checkboxWithTitle: "Only show when Codex CLI is running", target: nil, action: nil)
@@ -45,7 +49,7 @@ final class SettingsWindowController: NSWindowController {
     init(callbacks: Callbacks) {
         self.callbacks = callbacks
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 410, height: 536),
+            contentRect: NSRect(x: 0, y: 0, width: 410, height: 568),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -71,11 +75,35 @@ final class SettingsWindowController: NSWindowController {
     }
 
     func refresh(snapshot: Snapshot) {
-        if let idx = ThresholdPreset.allCases.firstIndex(of: snapshot.preset) {
-            speedSegment.selectedSegment = idx
+        let whipAt: TimeInterval
+        let reinforcementsAt: TimeInterval
+        let megaAt: TimeInterval
+        let airstrikeAt: TimeInterval
+        let duelAt: TimeInterval
+        if let custom = snapshot.customStepSeconds {
+            speedSegment.selectedSegment = -1
+            let gap = max(custom, 8)
+            whipAt = custom
+            reinforcementsAt = custom + gap
+            megaAt = custom + gap * 2
+            airstrikeAt = custom + gap * 3
+            duelAt = custom + gap * 4
+            customSpeedSlider.doubleValue = custom
+            customSpeedValue.stringValue = "\(Int(round(custom)))s"
+        } else {
+            if let idx = ThresholdPreset.allCases.firstIndex(of: snapshot.preset) {
+                speedSegment.selectedSegment = idx
+            }
+            let p = snapshot.preset
+            whipAt = p.whipAt
+            reinforcementsAt = p.reinforcementsAt
+            megaAt = p.megaWhipAt
+            airstrikeAt = p.airstrikeAt
+            duelAt = p.duelAt
+            customSpeedSlider.doubleValue = p.whipAt
+            customSpeedValue.stringValue = "\(Int(round(p.whipAt)))s"
         }
-        let p = snapshot.preset
-        orderLabel.stringValue = "Whip \(Int(p.whipAt))s → Reinforcements \(Int(p.reinforcementsAt))s → Mega \(Int(p.megaWhipAt))s → Airstrike \(Int(p.airstrikeAt))s → Duel \(Int(p.duelAt))s"
+        orderLabel.stringValue = "Whip \(Int(whipAt))s → Reinforcements \(Int(reinforcementsAt))s → Mega \(Int(megaAt))s → Airstrike \(Int(airstrikeAt))s → Duel \(Int(duelAt))s"
 
         if let idx = CowboyScale.allCases.firstIndex(of: snapshot.cowboyScale) {
             sizeSegment.selectedSegment = idx
@@ -121,12 +149,31 @@ final class SettingsWindowController: NSWindowController {
         speedSegment.target = self
         speedSegment.action = #selector(speedChanged)
 
+        let customLabel = NSTextField(labelWithString: "Custom:")
+        customLabel.font = NSFont.systemFont(ofSize: 11.5)
+        customLabel.textColor = .secondaryLabelColor
+        customSpeedSlider.isContinuous = true
+        customSpeedSlider.target = self
+        customSpeedSlider.action = #selector(customSpeedChanged)
+        customSpeedSlider.translatesAutoresizingMaskIntoConstraints = false
+        customSpeedSlider.widthAnchor.constraint(equalToConstant: 245).isActive = true
+
+        customSpeedValue.font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .semibold)
+        customSpeedValue.alignment = .right
+        customSpeedValue.translatesAutoresizingMaskIntoConstraints = false
+        customSpeedValue.widthAnchor.constraint(equalToConstant: 44).isActive = true
+
+        let customRow = NSStackView(views: [customLabel, customSpeedSlider, customSpeedValue])
+        customRow.orientation = .horizontal
+        customRow.alignment = .centerY
+        customRow.spacing = 8
+
         orderLabel.font = NSFont.systemFont(ofSize: 10.5)
         orderLabel.textColor = .secondaryLabelColor
         orderLabel.lineBreakMode = .byWordWrapping
         orderLabel.preferredMaxLayoutWidth = 370
 
-        let speedStack = NSStackView(views: [speedHeader, speedSegment, orderLabel])
+        let speedStack = NSStackView(views: [speedHeader, speedSegment, customRow, orderLabel])
         speedStack.orientation = .vertical
         speedStack.alignment = .leading
         speedStack.spacing = 6
@@ -246,6 +293,13 @@ final class SettingsWindowController: NSWindowController {
         let idx = speedSegment.selectedSegment
         guard idx >= 0, idx < ThresholdPreset.allCases.count else { return }
         callbacks.onPresetChange(ThresholdPreset.allCases[idx])
+    }
+
+    @objc private func customSpeedChanged() {
+        let rounded = max(3, min(120, customSpeedSlider.doubleValue.rounded()))
+        customSpeedSlider.doubleValue = rounded
+        customSpeedValue.stringValue = "\(Int(rounded))s"
+        callbacks.onCustomSpeedChange(rounded)
     }
 
     @objc private func sizeChanged() {

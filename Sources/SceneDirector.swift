@@ -103,6 +103,7 @@ enum SceneState: Equatable {
 
 final class SceneDirector {
     var preset: ThresholdPreset = .normal
+    private(set) var customStepSeconds: TimeInterval?
     var enabledAutoScenes: Set<GagKind> = Set(GagKind.allCases)
     private(set) var pausedUntil: Date?
     var enabled: Bool = true {
@@ -110,6 +111,50 @@ final class SceneDirector {
             if !enabled {
                 resetToIdle()
             }
+        }
+    }
+
+    var effectiveWhipAt: TimeInterval {
+        customStepSeconds ?? preset.whipAt
+    }
+
+    var effectiveStepGap: TimeInterval {
+        max(customStepSeconds ?? 0, 8)
+    }
+
+    var effectiveReinforcementsAt: TimeInterval {
+        customStepSeconds.map { $0 + max($0, 8) } ?? preset.reinforcementsAt
+    }
+
+    var effectiveMegaWhipAt: TimeInterval {
+        customStepSeconds.map { $0 + max($0, 8) * 2 } ?? preset.megaWhipAt
+    }
+
+    var effectiveAirstrikeAt: TimeInterval {
+        customStepSeconds.map { $0 + max($0, 8) * 3 } ?? preset.airstrikeAt
+    }
+
+    var effectiveDuelAt: TimeInterval {
+        customStepSeconds.map { $0 + max($0, 8) * 4 } ?? preset.duelAt
+    }
+
+    var effectiveCycleInterval: TimeInterval {
+        customStepSeconds.map { max($0, 10) } ?? preset.cycleInterval
+    }
+
+    func setCustomSpeed(_ seconds: TimeInterval) {
+        let clamped = max(3, min(120, seconds.rounded()))
+        customStepSeconds = clamped
+        if case .working = codexActivity, !firedDuel {
+            nextCycleAt = effectiveDuelAt + effectiveCycleInterval
+        }
+    }
+
+    func selectPreset(_ preset: ThresholdPreset) {
+        self.preset = preset
+        customStepSeconds = nil
+        if case .working = codexActivity, !firedDuel {
+            nextCycleAt = effectiveDuelAt + effectiveCycleInterval
         }
     }
 
@@ -195,7 +240,7 @@ final class SceneDirector {
                 firedReinforcements = false
                 firedMegaWhip = false
                 firedDuel = false
-                nextCycleAt = preset.duelAt + preset.cycleInterval
+                nextCycleAt = effectiveDuelAt + effectiveCycleInterval
                 doneState = nil
                 isDemoActive = false
                 demoQueue = []
@@ -297,35 +342,35 @@ final class SceneDirector {
                 state = .working(elapsed: elapsed)
                 return
             }
-            if !firedWhip && elapsed >= preset.whipAt {
+            if !firedWhip && elapsed >= effectiveWhipAt {
                 firedWhip = true
                 if enabledAutoScenes.contains(.whip) {
                     startAutoGag(.whip, now: now)
                     return
                 }
             }
-            if !firedReinforcements && elapsed >= preset.reinforcementsAt {
+            if !firedReinforcements && elapsed >= effectiveReinforcementsAt {
                 firedReinforcements = true
                 if enabledAutoScenes.contains(.reinforcements) {
                     startAutoGag(.reinforcements, now: now)
                     return
                 }
             }
-            if !firedMegaWhip && elapsed >= preset.megaWhipAt {
+            if !firedMegaWhip && elapsed >= effectiveMegaWhipAt {
                 firedMegaWhip = true
                 if enabledAutoScenes.contains(.megaWhip) {
                     startAutoGag(.megaWhip, now: now)
                     return
                 }
             }
-            if !firedAirstrike && elapsed >= preset.airstrikeAt {
+            if !firedAirstrike && elapsed >= effectiveAirstrikeAt {
                 firedAirstrike = true
                 if enabledAutoScenes.contains(.airstrike) {
                     startAutoGag(.airstrike, now: now)
                     return
                 }
             }
-            if !firedDuel && elapsed >= preset.duelAt {
+            if !firedDuel && elapsed >= effectiveDuelAt {
                 firedDuel = true
                 if enabledAutoScenes.contains(.duel) {
                     startAutoGag(.duel, now: now)
@@ -333,7 +378,7 @@ final class SceneDirector {
                 }
             }
             if firedDuel && elapsed >= nextCycleAt {
-                nextCycleAt = elapsed + preset.cycleInterval
+                nextCycleAt = elapsed + effectiveCycleInterval
                 let gags = GagKind.allCases.filter { enabledAutoScenes.contains($0) }
                 if !gags.isEmpty {
                     let pick = gags[cycleIndex % gags.count]

@@ -20,7 +20,7 @@ A lightweight native macOS Swift overlay that keeps an impatient flat-vector cow
 - **7 escalating flat-vector scenes**: `Whip` → `Reinforcements` → `MEGA ULTRA GIGA` → `Airstrike` → `Duel vs Codex` (+ `Jurassic Whip` and `World Destroyer`).
 - **Codex-only visibility**: automatically appears only while an interactive `codex` CLI session is running and hides in regular shells.
 - **Interactive cowboy**: left-click to whip, drag anywhere to move, right-click for quick actions or open the native `Settings…` window.
-- **Customizable**: 3 speed presets (`Impatient 5s` / `Normal 15s` / `Chill 30s`), 3 cowboy sizes (`75% / 100% / 125%`), per-scene auto toggles, `Pause 30 min`, and `Launch at Login`.
+- **Customizable**: 3 speed presets (`Impatient 5s` / `Normal 15s` / `Chill 30s`) plus custom `3–120s` slider, 3 cowboy sizes (`75% / 100% / 125%`), per-scene auto toggles, `Pause 30 min`, and `Launch at Login`.
 - **Standalone macOS app**: installs cleanly into `~/Applications/CxWhip.app` + `~/.local/bin/cxwhip`.
 - **Zero bloat**: pure Swift, visual-only, `0.0%` idle CPU, no Accessibility or Screen Recording prompts.
 
@@ -106,6 +106,7 @@ Or right-click the cowboy directly for instant scenes, **Settings…**, **Pause 
 | `cxwhip jurassic` | Cowboy riding a roaring T-Rex |
 | `cxwhip destroyer` | Orbital meteor + mushroom cloud |
 | `cxwhip impatient` / `normal` / `chill` | Switch escalation speed (`5s` / `15s` / `30s`) |
+| `cxwhip speed <3-120>` | Set custom escalation speed in seconds (e.g. `cxwhip speed 10`) |
 | `cxwhip pause` / `resume` | Pause auto-whip for 30 min / resume |
 | `cxwhip settings` | Open the native `CxWhip Settings` window |
 | `cxwhip on` / `off` | Enable or disable auto-whip overlay |

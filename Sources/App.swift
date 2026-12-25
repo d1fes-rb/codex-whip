@@ -5,6 +5,7 @@ private let cxWhipCommandNotification = Notification.Name("local.cxwhip.cmd")
 
 private enum PrefKey {
     static let preset = "cxwhip.preset"
+    static let customStepSeconds = "cxwhip.customStepSeconds"
     static let enabled = "cxwhip.enabled"
     static let showBubbles = "cxwhip.showBubbles"
     static let showWhenIdle = "cxwhip.showWhenIdle"
@@ -160,6 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func currentSettingsSnapshot() -> SettingsWindowController.Snapshot {
         SettingsWindowController.Snapshot(
             preset: director.preset,
+            customStepSeconds: director.customStepSeconds,
             cowboyScale: cowboyScale,
             onlyWhenCodexRuns: onlyWhenCodexRuns,
             showWhenIdle: showWhenIdle,
@@ -180,7 +182,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let callbacks = SettingsWindowController.Callbacks(
                 onPresetChange: { [weak self] preset in
                     guard let self = self else { return }
-                    self.director.preset = preset
+                    self.director.selectPreset(preset)
+                    self.savePreferences()
+                    self.refreshSettingsWindow()
+                },
+                onCustomSpeedChange: { [weak self] seconds in
+                    guard let self = self else { return }
+                    self.director.setCustomSpeed(seconds)
                     self.savePreferences()
                     self.refreshSettingsWindow()
                 },
@@ -314,8 +322,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for preset in ThresholdPreset.allCases {
             let item = NSMenuItem(title: preset.rawValue, action: #selector(menuSelectPreset(_:)), keyEquivalent: "")
             item.representedObject = preset
-            item.state = preset == director.preset ? .on : .off
+            item.state = (director.customStepSeconds == nil && preset == director.preset) ? .on : .off
             speedMenu.addItem(item)
+        }
+        speedMenu.addItem(.separator())
+        if let custom = director.customStepSeconds {
+            let info = NSMenuItem(title: "Custom (\(Int(custom))s) — Edit in Settings…", action: #selector(menuSettings), keyEquivalent: "")
+            info.state = .on
+            speedMenu.addItem(info)
+        } else {
+            speedMenu.addItem(NSMenuItem(title: "Custom…", action: #selector(menuSettings), keyEquivalent: ""))
         }
         let speedRoot = NSMenuItem(title: "Speed", action: nil, keyEquivalent: "")
         speedRoot.submenu = speedMenu
@@ -414,7 +430,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func menuSelectPreset(_ sender: NSMenuItem) {
         if let preset = sender.representedObject as? ThresholdPreset {
-            director.preset = preset
+            director.selectPreset(preset)
             savePreferences()
             refreshSettingsWindow()
         }
@@ -473,7 +489,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let defaults = UserDefaults.standard
         for key in [
-            PrefKey.preset, PrefKey.enabled, PrefKey.showBubbles,
+            PrefKey.preset, PrefKey.customStepSeconds, PrefKey.enabled, PrefKey.showBubbles,
             PrefKey.showWhenIdle, PrefKey.onlyWhenCodexRuns,
             PrefKey.cowboyScale, PrefKey.enabledAutoScenes,
             PrefKey.relX, PrefKey.relY
@@ -499,7 +515,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let defaults = UserDefaults.standard
         if let rawPreset = defaults.string(forKey: PrefKey.preset),
            let preset = ThresholdPreset(rawValue: rawPreset) {
-            director.preset = preset
+            director.selectPreset(preset)
+        }
+        let storedCustom = defaults.double(forKey: PrefKey.customStepSeconds)
+        if storedCustom >= 3 {
+            director.setCustomSpeed(storedCustom)
         }
         if let rawScale = defaults.string(forKey: PrefKey.cowboyScale),
            let scale = CowboyScale(rawValue: rawScale) {
@@ -531,6 +551,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func savePreferences() {
         let defaults = UserDefaults.standard
         defaults.set(director.preset.rawValue, forKey: PrefKey.preset)
+        defaults.set(director.customStepSeconds ?? 0, forKey: PrefKey.customStepSeconds)
         defaults.set(cowboyScale.rawValue, forKey: PrefKey.cowboyScale)
         defaults.set(director.enabled, forKey: PrefKey.enabled)
         defaults.set(onlyWhenCodexRuns, forKey: PrefKey.onlyWhenCodexRuns)
@@ -564,10 +585,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func handleCommandNotification(_ note: Notification) {
-        guard let raw = note.object as? String,
-              let cmd = CxWhipCommand.parse(raw) else {
+        guard let raw = note.object as? String else { return }
+        if raw.hasPrefix("speed:") {
+            let valueStr = raw.dropFirst("speed:".count)
+            if let seconds = Double(valueStr), seconds >= 3, seconds <= 120 {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    self.director.setCustomSpeed(seconds)
+                    self.savePreferences()
+                    self.refreshSettingsWindow()
+                    self.syncAnimationState()
+                }
+            }
             return
         }
+        guard let cmd = CxWhipCommand.parse(raw) else { return }
         DispatchQueue.main.async { [weak self] in
             self?.execute(cmd)
         }
@@ -592,15 +624,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .jurassic:
             director.triggerManual(.jurassic)
         case .impatient:
-            director.preset = .impatient
+            director.selectPreset(.impatient)
             savePreferences()
             refreshSettingsWindow()
         case .normal:
-            director.preset = .normal
+            director.selectPreset(.normal)
             savePreferences()
             refreshSettingsWindow()
         case .chill:
-            director.preset = .chill
+            director.selectPreset(.chill)
             savePreferences()
             refreshSettingsWindow()
         case .on:
@@ -778,6 +810,7 @@ func printUsage() {
       impatient       Threshold preset (5s / 12s / 20s / 28s / 36s)
       normal          Threshold preset (15s / 30s / 45s / 60s / 75s)
       chill           Threshold preset (30s / 60s / 90s / 110s / 130s)
+      speed <3-120>   Set custom escalation speed in seconds (e.g. 'cxwhip speed 10')
       pause           Pause auto-whip for 30 minutes
       resume          Resume auto-whip immediately
       settings        Open native Settings window
@@ -803,7 +836,7 @@ func performCLIUninstall() {
     try? fm.removeItem(at: binLink)
     let defaults = UserDefaults.standard
     for key in [
-        PrefKey.preset, PrefKey.enabled, PrefKey.showBubbles,
+        PrefKey.preset, PrefKey.customStepSeconds, PrefKey.enabled, PrefKey.showBubbles,
         PrefKey.showWhenIdle, PrefKey.onlyWhenCodexRuns,
         PrefKey.cowboyScale, PrefKey.enabledAutoScenes,
         PrefKey.relX, PrefKey.relY
@@ -819,22 +852,9 @@ func performCLIUninstall() {
     print("CxWhip uninstalled.")
 }
 
-func sendCommand(_ cmd: CxWhipCommand) {
-    if cmd == .uninstall {
-        performCLIUninstall()
-        return
-    }
+func ensureRunningAndPost(_ rawPayload: String, label: String) {
     let running = NSRunningApplication.runningApplications(withBundleIdentifier: cxWhipBundleID)
-    if cmd == .status {
-        let bundlePath = resolveAppBundleURL()?.path ?? "not found"
-        if let app = running.first {
-            print("CxWhip: running (pid \(app.processIdentifier)) — \(bundlePath)")
-        } else {
-            print("CxWhip: stopped — \(bundlePath)")
-        }
-        return
-    }
-    if cmd != .quit && running.isEmpty {
+    if running.isEmpty {
         guard let appURL = resolveAppBundleURL() else {
             fputs("Could not locate CxWhip.app\n", stderr)
             exit(1)
@@ -855,11 +875,39 @@ func sendCommand(_ cmd: CxWhipCommand) {
     }
     DistributedNotificationCenter.default().postNotificationName(
         cxWhipCommandNotification,
-        object: cmd.rawValue,
+        object: rawPayload,
         userInfo: nil,
         deliverImmediately: true
     )
-    print("CxWhip: \(cmd.rawValue)")
+    print("CxWhip: \(label)")
+}
+
+func sendCommand(_ cmd: CxWhipCommand) {
+    if cmd == .uninstall {
+        performCLIUninstall()
+        return
+    }
+    let running = NSRunningApplication.runningApplications(withBundleIdentifier: cxWhipBundleID)
+    if cmd == .status {
+        let bundlePath = resolveAppBundleURL()?.path ?? "not found"
+        if let app = running.first {
+            print("CxWhip: running (pid \(app.processIdentifier)) — \(bundlePath)")
+        } else {
+            print("CxWhip: stopped — \(bundlePath)")
+        }
+        return
+    }
+    if cmd == .quit {
+        DistributedNotificationCenter.default().postNotificationName(
+            cxWhipCommandNotification,
+            object: cmd.rawValue,
+            userInfo: nil,
+            deliverImmediately: true
+        )
+        print("CxWhip: \(cmd.rawValue)")
+        return
+    }
+    ensureRunningAndPost(cmd.rawValue, label: cmd.rawValue)
 }
 
 // MARK: - Headless Tests
@@ -973,6 +1021,27 @@ func runTests() -> Int32 {
     if case .megaWhip = director.state {} else { preconditionFailure("Expected manual megaWhip") }
     director.startDemo(now: t0.addingTimeInterval(100))
     if case .whip = director.state {} else { preconditionFailure("Expected demo start with whip") }
+
+    // Custom escalation speed (3-120s) + minimum 8s gap + preset reset
+    let customDirector = SceneDirector()
+    customDirector.setCustomSpeed(10)
+    customDirector.updateCodexActivity(.working(startedAt: t0), now: t0)
+    customDirector.tick(now: t0.addingTimeInterval(10))
+    if case .whip = customDirector.state {} else { preconditionFailure("Expected whip at 10s") }
+    customDirector.tick(now: t0.addingTimeInterval(20))
+    if case .reinforcements = customDirector.state {} else { preconditionFailure("Expected reinforcements at 20s") }
+    customDirector.tick(now: t0.addingTimeInterval(30))
+    if case .megaWhip = customDirector.state {} else { preconditionFailure("Expected megaWhip at 30s") }
+    customDirector.tick(now: t0.addingTimeInterval(40))
+    if case .airstrike = customDirector.state {} else { preconditionFailure("Expected airstrike at 40s") }
+    customDirector.tick(now: t0.addingTimeInterval(50))
+    if case .duel = customDirector.state {} else { preconditionFailure("Expected duel at 50s") }
+
+    let fastCustom = SceneDirector()
+    fastCustom.setCustomSpeed(4)
+    precondition(fastCustom.effectiveWhipAt == 4 && fastCustom.effectiveReinforcementsAt == 12)
+    fastCustom.selectPreset(.normal)
+    precondition(fastCustom.customStepSeconds == nil && fastCustom.effectiveWhipAt == 15)
 
     // ProcessMonitor & LaunchAgentManager unit tests
     precondition(ProcessMonitor.matchesInteractiveCodex(comm: "codex", tdev: 268435456))
@@ -1165,6 +1234,15 @@ enum CxWhipMain {
             }
             if first == "-h" || first == "--help" || first == "help" {
                 printUsage()
+                exit(0)
+            }
+            if first.lowercased() == "speed" {
+                guard args.count == 2, let raw = Double(args[1]) else {
+                    fputs("Usage: cxwhip speed <3-120>\n", stderr)
+                    exit(1)
+                }
+                let clamped = Int(max(3, min(120, raw.rounded())))
+                ensureRunningAndPost("speed:\(clamped)", label: "speed \(clamped)s")
                 exit(0)
             }
             if let cmd = CxWhipCommand.parse(first) {
