@@ -183,6 +183,7 @@ final class SceneDirector {
     private(set) var state: SceneState = .idle
     private(set) var codexActivity: CodexActivity = .idle
     private(set) var isDemoActive: Bool = false
+    private(set) var isManualGagActive: Bool = false
 
     private var activeGag: (kind: GagKind, startedAt: Date, caption: String)?
     private var doneState: (startedAt: Date, aborted: Bool)?
@@ -215,6 +216,7 @@ final class SceneDirector {
         demoQueue = []
         demoFinishWithDone = false
         isDemoActive = false
+        isManualGagActive = false
         state = .idle
     }
 
@@ -263,6 +265,7 @@ final class SceneDirector {
 
     func triggerManual(_ kind: GagKind, now: Date = Date()) {
         isDemoActive = false
+        isManualGagActive = true
         demoQueue = []
         demoFinishWithDone = false
         doneState = nil
@@ -274,6 +277,7 @@ final class SceneDirector {
 
     func startDemo(now: Date = Date()) {
         isDemoActive = true
+        isManualGagActive = true
         doneState = nil
         demoQueue = [.reinforcements, .megaWhip, .airstrike, .duel, .jurassic, .destroyer]
         demoFinishWithDone = true
@@ -310,6 +314,8 @@ final class SceneDirector {
                     demoFinishWithDone = false
                     doneState = (now, false)
                 }
+            } else {
+                isManualGagActive = false
             }
         }
 
@@ -394,6 +400,7 @@ final class SceneDirector {
     }
 
     private func startAutoGag(_ kind: GagKind, now: Date) {
+        isManualGagActive = false
         let caption = whipCaptions[cycleIndex % whipCaptions.count]
         cycleIndex += 1
         activeGag = (kind, now, caption)

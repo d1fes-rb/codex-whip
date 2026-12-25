@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var geometryTimer: Timer?
     private var lastGeometryCheck: TimeInterval = 0
     private var lastCodexProcessCheck: TimeInterval = 0
+    private var lastCheckedTerminalPID: pid_t = 0
     private var codexRunning = false
     private var lastMouseLocation: NSPoint?
     private var animationTimer: Timer?
@@ -669,6 +670,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               supportedTerminalBundleIDs.contains(front.bundleIdentifier ?? "") else {
             geometryTimer?.invalidate()
             geometryTimer = nil
+            lastCheckedTerminalPID = 0
             hidePanels()
             stopAnimationTimer()
             return
@@ -691,10 +693,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             geometryTimer = t
         }
 
+        let termPID = front.processIdentifier
         let nowUptime = ProcessInfo.processInfo.systemUptime
-        if nowUptime - lastCodexProcessCheck >= 1.0 {
+        if termPID != lastCheckedTerminalPID || nowUptime - lastCodexProcessCheck >= 1.0 {
+            lastCheckedTerminalPID = termPID
             lastCodexProcessCheck = nowUptime
-            codexRunning = ProcessMonitor.isInteractiveCodexRunning()
+            codexRunning = ProcessMonitor.isInteractiveCodexRunning(inTerminalPID: termPID)
+        }
+
+        let allowInThisTerminal = director.isManualGagActive || director.isDemoActive || !onlyWhenCodexRuns || codexRunning
+        guard allowInThisTerminal else {
+            hidePanels()
+            stopAnimationTimer()
+            return
         }
 
         let mainHeight = TerminalTarget.primaryScreenHeight()
@@ -734,8 +745,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             if effectsPanel.isVisible { effectsPanel.orderOut(nil) }
             stopAnimationTimer()
-            let canShowIdle = showWhenIdle && director.enabled && (!onlyWhenCodexRuns || codexRunning)
-            if canShowIdle {
+            if showWhenIdle && director.enabled {
                 cowboyView.shouldDrawCowboy = true
                 if !cowboyPanel.isVisible || !target.hasOverlay(cowboyPanel.windowNumber, in: windows) {
                     cowboyPanel.orderFrontRegardless()
@@ -1047,6 +1057,41 @@ func runTests() -> Int32 {
     precondition(ProcessMonitor.matchesInteractiveCodex(comm: "codex", tdev: 268435456))
     precondition(!ProcessMonitor.matchesInteractiveCodex(comm: "codex", tdev: -1))
     precondition(!ProcessMonitor.matchesInteractiveCodex(comm: "zsh", tdev: 268435456))
+
+    // Direct ancestry: Codex inside Ghostty (57544) must NOT trigger Terminal.app (30790)
+    let directTree: [ProcessEntry] = [
+        ProcessEntry(pid: 57544, ppid: 1, comm: "ghostty", tdev: -1),
+        ProcessEntry(pid: 93279, ppid: 57544, comm: "login", tdev: 100),
+        ProcessEntry(pid: 93280, ppid: 93279, comm: "zsh", tdev: 100),
+        ProcessEntry(pid: 30713, ppid: 93280, comm: "bash", tdev: 100),
+        ProcessEntry(pid: 30728, ppid: 30713, comm: "codex", tdev: 100),
+        ProcessEntry(pid: 30790, ppid: 1, comm: "Terminal", tdev: -1),
+        ProcessEntry(pid: 89943, ppid: 30790, comm: "login", tdev: 101),
+        ProcessEntry(pid: 30880, ppid: 89943, comm: "zsh", tdev: 101)
+    ]
+    precondition(ProcessMonitor.isCodexActive(inTerminalPID: 57544, processes: directTree))
+    precondition(!ProcessMonitor.isCodexActive(inTerminalPID: 30790, processes: directTree))
+
+    // Multiplexer (tmux): Codex under tmux daemon + client attached inside Ghostty only
+    let tmuxTree: [ProcessEntry] = [
+        ProcessEntry(pid: 57544, ppid: 1, comm: "ghostty", tdev: -1),
+        ProcessEntry(pid: 30790, ppid: 1, comm: "Terminal", tdev: -1),
+        ProcessEntry(pid: 500, ppid: 1, comm: "tmux: server", tdev: -1),
+        ProcessEntry(pid: 501, ppid: 500, comm: "zsh", tdev: 200),
+        ProcessEntry(pid: 502, ppid: 501, comm: "codex", tdev: 200),
+        ProcessEntry(pid: 600, ppid: 57544, comm: "tmux", tdev: 100),
+        ProcessEntry(pid: 700, ppid: 30790, comm: "zsh", tdev: 101)
+    ]
+    precondition(ProcessMonitor.isCodexActive(inTerminalPID: 57544, processes: tmuxTree))
+    precondition(!ProcessMonitor.isCodexActive(inTerminalPID: 30790, processes: tmuxTree))
+
+    // Background daemon (tdev == -1) must never activate any terminal
+    let daemonOnly: [ProcessEntry] = [
+        ProcessEntry(pid: 57544, ppid: 1, comm: "ghostty", tdev: -1),
+        ProcessEntry(pid: 95061, ppid: 1, comm: "codex", tdev: -1),
+        ProcessEntry(pid: 27424, ppid: 95061, comm: "codex", tdev: -1)
+    ]
+    precondition(!ProcessMonitor.isCodexActive(inTerminalPID: 57544, processes: daemonOnly))
 
     let tempPlist = FileManager.default.temporaryDirectory
         .appendingPathComponent("cxwhip_agent_\(ProcessInfo.processInfo.processIdentifier)/local.cxwhip.plist")
