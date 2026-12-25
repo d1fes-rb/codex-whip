@@ -45,17 +45,17 @@ enum Previews {
 
     static func writeGifFrames(to directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let gifBounds = CGRect(x: 0, y: 0, width: 640, height: 400)
+        let gifBounds = CGRect(x: 0, y: 0, width: 560, height: 350)
         let segments: [(frames: Int, start: Double, end: Double, workingStart: Int, make: (Double) -> SceneState)] = [
-            (22, 0.05, 0.95, 15, { .whip(progress: $0, caption: "Type, type, type!") }),
-            (28, 0.12, 0.88, 30, { .reinforcements(progress: $0) }),
-            (16, 0.25, 0.54, 45, { .megaWhip(progress: $0) }),
-            (18, 0.56, 0.92, 48, { .megaWhip(progress: $0) }),
-            (36, 0.02, 0.88, 60, { .airstrike(progress: $0) }),
-            (40, 0.28, 0.91, 75, { .duel(progress: $0) }),
-            (24, 0.16, 0.82, 92, { .jurassic(progress: $0) }),
-            (28, 0.10, 0.86, 108, { .destroyer(progress: $0) }),
-            (14, 0.05, 0.78, 120, { .done(progress: $0, aborted: false) })
+            (16, 0.05, 0.95, 15, { .whip(progress: $0, caption: "Type, type, type!") }),
+            (20, 0.14, 0.86, 30, { .reinforcements(progress: $0) }),
+            (12, 0.25, 0.54, 45, { .megaWhip(progress: $0) }),
+            (14, 0.56, 0.92, 48, { .megaWhip(progress: $0) }),
+            (26, 0.02, 0.88, 60, { .airstrike(progress: $0) }),
+            (30, 0.28, 0.91, 75, { .duel(progress: $0) }),
+            (18, 0.16, 0.82, 92, { .jurassic(progress: $0) }),
+            (20, 0.10, 0.86, 108, { .destroyer(progress: $0) }),
+            (10, 0.05, 0.78, 120, { .done(progress: $0, aborted: false) })
         ]
         var index = 1
         for seg in segments {
@@ -66,14 +66,14 @@ enum Previews {
                     let workingSecs = seg.workingStart + Int(frac * 4)
                     let file = directory.appendingPathComponent(String(format: "frame_%04d.png", index))
                     index += 1
-                    guard let ctx = CGContext(data: nil, width: 640, height: 400, bitsPerComponent: 8,
+                    guard let ctx = CGContext(data: nil, width: 560, height: 350, bitsPerComponent: 8,
                                               bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
                         throw CocoaError(.fileWriteUnknown)
                     }
                     terminal(ctx, bounds: gifBounds, workingSeconds: workingSecs)
                     ReelArt.render(state: seg.make(p), in: ctx, bounds: gifBounds,
-                                   cowboyFeet: pt(gifBounds.width * ReelArt.defaultX, 56))
+                                   cowboyFeet: pt(gifBounds.width * ReelArt.defaultX, 48))
                     guard let frame = ctx.makeImage(),
                           let output = CGImageDestinationCreateWithURL(file as CFURL, "public.png" as CFString, 1, nil) else {
                         throw CocoaError(.fileWriteUnknown)

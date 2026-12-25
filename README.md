@@ -1,55 +1,52 @@
 # CxWhip
 
-A lightweight, native macOS Swift overlay that keeps an impatient flat-vector cowboy standing beside your terminal — appearing automatically when Codex CLI is running, ready to crack a whip, summon reinforcements, shatter your window, call an airstrike, or duel Codex whenever a turn drags on.
-
-Built with pure `AppKit` + `QuartzCore` + Darwin `sysctl`. **Zero Node.js, zero Python, zero Electron, zero external assets, and zero macOS Accessibility or Screen Recording permissions.** Visual-only (no audio) and effectively `0%` idle CPU.
+A lightweight native macOS Swift overlay that keeps an impatient flat-vector cowboy beside your terminal when OpenAI Codex CLI is running. Built with pure `AppKit` + `QuartzCore` — zero Node.js, zero Python, zero macOS permissions, visual-only, and `~0%` idle CPU.
 
 <p align="center">
-  <img src="docs/previews/demo.gif" alt="CxWhip Demo" width="640" />
+  <img src="docs/previews/demo.gif" alt="CxWhip Demo" width="560" />
 </p>
 
-## What's New in v1.1
+## Features
 
-- **New escalation order** — ramps up naturally: **`Whip` → `Reinforcements` → `MEGA ULTRA GIGA` → `Airstrike` → `Duel vs Codex`** (followed by `Jurassic Whip` and `World Destroyer` on extra-long turns).
-- **Smart Codex-only visibility** — enabled by default via native Darwin `sysctl` (`e_tdev != -1 && p_comm == "codex"`). Background `codex app-server` daemons are ignored, so the cowboy appears **only** while an interactive Codex CLI session is running and disappears when you're back in a normal shell.
-- **Standalone macOS install** — `make install` copies `CxWhip.app` into `~/Applications/CxWhip.app` and symlinks `~/.local/bin/cxwhip` there, so deleting your cloned repo won't break the app.
-- **Native `Settings…` window** — compact AppKit panel with Escalation Speed, Cowboy Size (`75% / 100% / 125%`), visibility & `Launch at Login` toggles, per-scene `Auto-Scenes` checkboxes, `Pause 30 min`, `Reset Position`, and `Run Demo`.
-- **Pause & Auto-Scene filtering** — mute auto-whip for 30 minutes with one click (or `cxwhip pause`), or opt individual scenes out of auto-escalation while keeping them manually triggerable.
+- **7 escalating flat-vector scenes**: `Whip` → `Reinforcements` → `MEGA ULTRA GIGA` → `Airstrike` → `Duel vs Codex` (+ `Jurassic Whip` and `World Destroyer`).
+- **Codex-only visibility**: automatically appears only while an interactive `codex` CLI session is running and hides in regular shells.
+- **Interactive cowboy**: left-click to whip, drag anywhere to move, right-click for quick actions or open the native `Settings…` window.
+- **Customizable**: 3 speed presets (`Impatient 5s` / `Normal 15s` / `Chill 30s`), 3 cowboy sizes (`75% / 100% / 125%`), per-scene auto toggles, `Pause 30 min`, and `Launch at Login`.
+- **Standalone macOS app**: installs cleanly into `~/Applications/CxWhip.app` + `~/.local/bin/cxwhip`.
+- **Zero bloat**: pure Swift, visual-only, `0.0%` idle CPU, no Accessibility or Screen Recording prompts.
 
-## Showcase
+<details>
+<summary><b>All 6 scene screenshots</b></summary>
+<br />
+<table>
+  <tr>
+    <th width="50%">Airstrike</th>
+    <th width="50%">MEGA ULTRA GIGA WHIP</th>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/previews/airstrike.png" alt="Airstrike" width="100%" /></td>
+    <td width="50%" align="center"><img src="docs/previews/mega_shatter.png" alt="MEGA ULTRA GIGA WHIP" width="100%" /></td>
+  </tr>
+  <tr>
+    <th width="50%">Reinforcements</th>
+    <th width="50%">Duel vs Codex</th>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/previews/reinforcements.png" alt="Reinforcements" width="100%" /></td>
+    <td width="50%" align="center"><img src="docs/previews/duel.png" alt="Duel vs Codex" width="100%" /></td>
+  </tr>
+  <tr>
+    <th width="50%">Jurassic Whip</th>
+    <th width="50%">ULTIMATE WORLD DESTROYER</th>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/previews/jurassic.png" alt="Jurassic Whip" width="100%" /></td>
+    <td width="50%" align="center"><img src="docs/previews/destroyer.png" alt="ULTIMATE WORLD DESTROYER" width="100%" /></td>
+  </tr>
+</table>
+</details>
 
-| Airstrike | MEGA ULTRA GIGA WHIP |
-| :---: | :---: |
-| ![Airstrike](docs/previews/airstrike.png) | ![MEGA ULTRA GIGA WHIP](docs/previews/mega_shatter.png) |
-
-| Reinforcements | Duel vs Codex |
-| :---: | :---: |
-| ![Reinforcements](docs/previews/reinforcements.png) | ![Duel vs Codex](docs/previews/duel.png) |
-
-| Jurassic Whip | ULTIMATE WORLD DESTROYER |
-| :---: | :---: |
-| ![Jurassic Whip](docs/previews/jurassic.png) | ![ULTIMATE WORLD DESTROYER](docs/previews/destroyer.png) |
-
-## Escalation Timeline
-
-| Preset | Whip | Reinforcements | MEGA ULTRA GIGA | Airstrike | Duel vs Codex |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `Impatient` | `5s` | `12s` | `20s` | `28s` | `36s` |
-| `Normal` *(default)* | `15s` | `30s` | `45s` | `60s` | `75s` |
-| `Chill` | `30s` | `60s` | `90s` | `110s` | `130s` |
-
-## Supported Terminals
-
-- Ghostty (`com.mitchellh.ghostty`)
-- Terminal.app (`com.apple.Terminal`)
-- iTerm2 (`com.googlecode.iterm2`)
-- Warp (`dev.warp.Warp-Stable`)
-- Kitty (`net.kovidgoyal.kitty`)
-- WezTerm (`com.github.wez.wezterm`)
-- Alacritty (`org.alacritty`)
-- Hyper (`co.zeit.hyper`)
-
-## Install & Uninstall
+## Install
 
 Requires macOS 12+ and Xcode Command Line Tools (`swiftc`).
 
@@ -60,25 +57,23 @@ make test
 make install
 ```
 
-Make sure `~/.local/bin` is on your `PATH`. Start it with `open -g ~/Applications/CxWhip.app` (or turn on **Launch at Login** from the right-click menu or `Settings…` window).
+Make sure `~/.local/bin` is on your `PATH`. Start it with `open -g ~/Applications/CxWhip.app` (or toggle **Launch at Login** from the right-click menu or `Settings…`).
 
-To cleanly uninstall (stops the app, removes the LaunchAgent, symlink, and `~/Applications/CxWhip.app`):
+To uninstall:
 
 ```bash
 make uninstall
 ```
 
-## Trigger Inside Codex CLI
+## Usage
 
-Use Codex CLI's local shell prefix `!` right inside an active prompt (no tokens spent):
+Trigger scenes straight inside an active Codex CLI prompt with `!` (zero tokens spent):
 
 ```text
 !cxwhip demo
 ```
 
-Or right-click the cowboy directly for instant scenes, **Settings…**, **Pause for 30 min**, **Size**, **Speed**, **Auto-Scenes**, and **Launch at Login** — even while Codex is mid-turn.
-
-## CLI Commands
+Or right-click the cowboy directly for instant scenes, **Settings…**, **Pause for 30 min**, **Size**, **Speed**, **Auto-Scenes**, and **Launch at Login**.
 
 | Command | Description |
 | :--- | :--- |
@@ -90,35 +85,16 @@ Or right-click the cowboy directly for instant scenes, **Settings…**, **Pause 
 | `cxwhip duel` | Wild West horse duel vs Codex |
 | `cxwhip jurassic` | Cowboy riding a roaring T-Rex |
 | `cxwhip destroyer` | Orbital meteor + mushroom cloud |
-| `cxwhip impatient` / `normal` / `chill` | Switch escalation speed preset |
-| `cxwhip pause` / `resume` | Pause auto-whip for 30 minutes / resume immediately |
+| `cxwhip impatient` / `normal` / `chill` | Switch escalation speed (`5s` / `15s` / `30s`) |
+| `cxwhip pause` / `resume` | Pause auto-whip for 30 min / resume |
 | `cxwhip settings` | Open the native `CxWhip Settings` window |
 | `cxwhip on` / `off` | Enable or disable auto-whip overlay |
-| `cxwhip status` | Print running status, PID, and resolved bundle path |
+| `cxwhip status` | Show running status and PID |
 | `cxwhip quit` | Stop the background `CxWhip.app` process |
-| `cxwhip --render-previews <dir>` | Render offscreen keyframe PNGs |
-| `cxwhip --render-gif-frames <dir>` | Render sequential frames for `make gif` |
-| `cxwhip --test` | Run the headless test suite |
 
-## Regenerating the Demo GIF
+## Supported Terminals
 
-Requires `ffmpeg`:
-
-```bash
-make gif
-```
-
-## Architecture
-
-- `Sources/App.swift` — dual-panel controller, right-click menu, `UserDefaults`, adaptive `60/12/0 FPS` timer, CLI IPC via `DistributedNotificationCenter`, and headless tests.
-- `Sources/CodexWatcher.swift` — streaming JSONL session watcher with `CODEX_HOME`, deleted-file, and stale-turn recovery.
-- `Sources/ProcessMonitor.swift` — native Darwin `sysctl` detector for interactive TTY `codex` processes.
-- `Sources/LaunchAgent.swift` — `~/Library/LaunchAgents/local.cxwhip.plist` manager for `Launch at Login`.
-- `Sources/SettingsWindow.swift` — native AppKit `Settings…` window controller.
-- `Sources/WindowTracker.swift` — multi-terminal window discovery, alpha/size filtering, multi-monitor height handling, and non-activating `NSPanel` setup.
-- `Sources/SceneDirector.swift` — escalation presets, v1.1 order, auto-scene filtering, pause/resume, and 7-scene demo queue.
-- `Sources/Renderer.swift`, `Sources/Characters.swift`, `Sources/Whip.swift`, `Sources/Scenes.swift` — pure CoreGraphics flat-vector rendering engine with scalable cowboy sizing.
-- `Sources/Previews.swift` — deterministic offscreen keyframe & GIF frame exporter.
+Ghostty · Terminal.app · iTerm2 · Warp · Kitty · WezTerm · Alacritty · Hyper
 
 ## Credits & Inspiration
 
