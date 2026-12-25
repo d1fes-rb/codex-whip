@@ -54,8 +54,8 @@ Built with pure `AppKit` + `QuartzCore` + Darwin `sysctl`. **Zero Node.js, zero 
 Requires macOS 12+ and Xcode Command Line Tools (`swiftc`).
 
 ```bash
-git clone https://github.com/<your-username>/cx-whip.git
-cd cx-whip
+git clone https://github.com/d1fes-rb/codex-whip.git
+cd codex-whip
 make test
 make install
 ```
@@ -119,6 +119,10 @@ make gif
 - `Sources/SceneDirector.swift` — escalation presets, v1.1 order, auto-scene filtering, pause/resume, and 7-scene demo queue.
 - `Sources/Renderer.swift`, `Sources/Characters.swift`, `Sources/Whip.swift`, `Sources/Scenes.swift` — pure CoreGraphics flat-vector rendering engine with scalable cowboy sizing.
 - `Sources/Previews.swift` — deterministic offscreen keyframe & GIF frame exporter.
+
+## Credits & Inspiration
+
+Inspired by [@simamillerr](https://www.instagram.com/simamillerr/)'s viral [Instagram Reel](https://www.instagram.com/reel/Dfr7X4xuo-Y/) (*"I built a plugin that whips Claude when it's too slow"*). Built from scratch in pure native Swift as a lightweight, zero-dependency macOS overlay for OpenAI Codex CLI.
 
 ## License
 
