@@ -56,14 +56,15 @@ extension ReelArt {
     }
 
     func whip(_ p: CGFloat, _ caption: String) {
+        let s = cowboyScale
         let cycle = (p * 2).truncatingRemainder(dividingBy: 1)
         let relax = 1 - smooth((cycle - 0.80) / 0.20)
         let wind = smooth(cycle / 0.42) * relax
         let snap = smooth((cycle - 0.42) / 0.18) * relax
-        drawCowboy(at: feet, direction: facing, mood: snap > 0.65 ? .shouting : .angry,
+        drawCowboy(at: feet, direction: facing, scale: s, mood: snap > 0.65 ? .shouting : .angry,
                    pose: .lash(wind: wind, snap: snap, hit: target))
         burst(target, (cycle - 0.60) / 0.37)
-        speech(caption, from: feet.offset(facing * 12, 115), dx: facing * 64)
+        speech(caption, from: feet.offset(facing * 12 * s, 115 * s), dx: facing * 64)
     }
 
     // Matches reel 00:10.8–00:12.8:
@@ -71,39 +72,40 @@ extension ReelArt {
     // hard impact shake + full-window spiderweb glass shatter + 2 concentric golden shockwaves +
     // "MEGA ULTRA GIGA CRACK!!!" + deadpan "That was for you, Codex!".
     func megaWhip(_ p: CGFloat) {
+        let s = cowboyScale
         if p < 0.55 {
             let t = p / 0.55
             let shakeAmt = t > 0.60 ? 2.4 * t : 1.2 * t
             let pivot = feet.offset(shakeAmt * sin(t * 170), shakeAmt * 0.8 * cos(t * 130))
-            let center = pivot.offset(0, 58)
-            let radius = 88 + 72 * t
+            let center = pivot.offset(0, 58 * s)
+            let radius = (88 + 72 * t) * s
             glow(center, radius, [color(0xFFE578, 0.28 + t * 0.32), color(0xFFB830, 0.16 * t), color(0xFF9000, 0)])
 
             // Floating golden energy dust sparkles rising around Cowboy (reel 00:11.0–00:11.8)
             for k in 0..<18 {
                 let seed = CGFloat(k)
                 let phase = (t * 2.2 + seed * 0.19).truncatingRemainder(dividingBy: 1)
-                let sx = sin(seed * 7.3 + phase * 3.1) * (24 + 44 * t)
-                let sy = 6 + phase * (118 + 26 * t)
+                let sx = sin(seed * 7.3 + phase * 3.1) * (24 + 44 * t) * s
+                let sy = (6 + phase * (118 + 26 * t)) * s
                 let alpha = sin(phase * .pi) * (0.45 + 0.50 * t)
                 let r = (1.6 + CGFloat(k % 3) * 0.85) * (0.7 + 0.4 * t)
                 fill(ellipse(pivot.offset(sx, sy), r, r), color(0xFFE46B, alpha))
             }
 
-            let hand = drawCowboy(at: pivot, direction: facing, mood: t < 0.32 ? .angry : .shouting, pose: .spin)
-            let hub = pivot.offset(0, 128)
+            let hand = drawCowboy(at: pivot, direction: facing, scale: s, mood: t < 0.32 ? .angry : .shouting, pose: .spin)
+            let hub = pivot.offset(0, 128 * s)
             let angle = t * (16 + 38 * t)
-            let rx = 76 + 72 * t
-            func rotor(_ a: CGFloat) -> CGPoint { hub.offset(rx * cos(a), 19 * sin(a)) }
+            let rx = (76 + 72 * t) * s
+            func rotor(_ a: CGFloat) -> CGPoint { hub.offset(rx * cos(a), 19 * s * sin(a)) }
             for k in 0..<3 {
                 let st = angle - CGFloat(k) * 1.9
                 let trace = path((0...28).map { rotor(st - CGFloat($0) * 0.07) })
                 stroke(trace, color(0xDFAA5B, 0.50 - CGFloat(k) * 0.14), 1.7)
             }
             let sling = path([hand])
-            sling.addQuadCurve(to: rotor(angle - 2.6), control: hub.offset(-facing * 36, -6))
+            sling.addQuadCurve(to: rotor(angle - 2.6), control: hub.offset(-facing * 36 * s, -6 * s))
             for i in 1...44 { sling.addLine(to: rotor(angle - 2.6 + CGFloat(i) * 2.6 / 44)) }
-            leather(sling, width: 3.1)
+            leather(sling, width: 3.1 * max(0.85, s))
             fill(ellipse(rotor(angle), 2.8, 2.8), cream)
 
             let bubbleJitter: CGPoint = t >= 0.64
@@ -111,7 +113,7 @@ extension ReelArt {
                 : .zero
             let labelText = t < 0.32 ? "Mega..." : t < 0.64 ? "Ultra ..." : "GIGA ...!!!"
             speech(labelText,
-                   from: pivot.offset(facing * 16 + bubbleJitter.x, 96 + bubbleJitter.y),
+                   from: pivot.offset(facing * 16 * s + bubbleJitter.x, 96 * s + bubbleJitter.y),
                    dx: facing * 82,
                    rise: 0,
                    size: 15 + 4.5 * t,
@@ -148,9 +150,9 @@ extension ReelArt {
                 }
             }
             if age > 0.26 {
-                drawCowboy(at: feet, direction: facing, mood: .smirk, pose: .relaxed)
+                drawCowboy(at: feet, direction: facing, scale: s, mood: .smirk, pose: .relaxed)
             } else {
-                drawCowboy(at: feet, direction: facing, mood: age > 0.10 ? .smirk : .shouting,
+                drawCowboy(at: feet, direction: facing, scale: s, mood: age > 0.10 ? .smirk : .shouting,
                            pose: .lash(wind: 1 - whipRetract, snap: snap * (1 - whipRetract), hit: target, power: 1.3))
             }
             burst(target, age / 0.85, scale: 1.48, mega: true)
@@ -163,7 +165,7 @@ extension ReelArt {
             }
             if age > 0.14 {
                 fade(1 - recovery) {
-                    speech("That was for you, Codex!", from: feet.offset(facing * 10, 118), dx: facing * 64)
+                    speech("That was for you, Codex!", from: feet.offset(facing * 10 * s, 118 * s), dx: facing * 64)
                 }
             }
         }

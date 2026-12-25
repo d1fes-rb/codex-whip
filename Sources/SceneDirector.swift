@@ -13,7 +13,7 @@ enum ThresholdPreset: String, CaseIterable {
         }
     }
 
-    var airstrikeAt: TimeInterval {
+    var reinforcementsAt: TimeInterval {
         switch self {
         case .impatient: return 12
         case .normal: return 30
@@ -21,7 +21,7 @@ enum ThresholdPreset: String, CaseIterable {
         }
     }
 
-    var reinforcementsAt: TimeInterval {
+    var megaWhipAt: TimeInterval {
         switch self {
         case .impatient: return 20
         case .normal: return 45
@@ -29,7 +29,7 @@ enum ThresholdPreset: String, CaseIterable {
         }
     }
 
-    var megaWhipAt: TimeInterval {
+    var airstrikeAt: TimeInterval {
         switch self {
         case .impatient: return 28
         case .normal: return 60
@@ -54,24 +54,36 @@ enum ThresholdPreset: String, CaseIterable {
     }
 }
 
-enum GagKind: CaseIterable {
+enum GagKind: String, CaseIterable, Hashable {
     case whip
-    case airstrike
     case reinforcements
     case megaWhip
+    case airstrike
     case duel
-    case destroyer
     case jurassic
+    case destroyer
+
+    var displayName: String {
+        switch self {
+        case .whip: return "Classic Whip"
+        case .reinforcements: return "Reinforcements"
+        case .megaWhip: return "MEGA ULTRA GIGA"
+        case .airstrike: return "Airstrike"
+        case .duel: return "Duel vs Codex"
+        case .jurassic: return "Jurassic Whip"
+        case .destroyer: return "World Destroyer"
+        }
+    }
 
     var duration: TimeInterval {
         switch self {
         case .whip: return 2.8
-        case .airstrike: return 6.2
         case .reinforcements: return 5.0
         case .megaWhip: return 5.4
+        case .airstrike: return 6.2
         case .duel: return 8.2
-        case .destroyer: return 5.6
         case .jurassic: return 4.6
+        case .destroyer: return 5.6
         }
     }
 }
@@ -91,12 +103,36 @@ enum SceneState: Equatable {
 
 final class SceneDirector {
     var preset: ThresholdPreset = .normal
+    var enabledAutoScenes: Set<GagKind> = Set(GagKind.allCases)
+    private(set) var pausedUntil: Date?
     var enabled: Bool = true {
         didSet {
             if !enabled {
                 resetToIdle()
             }
         }
+    }
+
+    func isPaused(now: Date = Date()) -> Bool {
+        guard let until = pausedUntil else { return false }
+        if now >= until {
+            pausedUntil = nil
+            return false
+        }
+        return true
+    }
+
+    func pause(minutes: Int = 30, now: Date = Date()) {
+        pausedUntil = now.addingTimeInterval(TimeInterval(minutes * 60))
+        if !isDemoActive {
+            activeGag = nil
+        }
+        tick(now: now)
+    }
+
+    func resume(now: Date = Date()) {
+        pausedUntil = nil
+        tick(now: now)
     }
 
     private(set) var state: SceneState = .idle
@@ -194,7 +230,7 @@ final class SceneDirector {
     func startDemo(now: Date = Date()) {
         isDemoActive = true
         doneState = nil
-        demoQueue = [.airstrike, .reinforcements, .megaWhip, .duel, .jurassic, .destroyer]
+        demoQueue = [.reinforcements, .megaWhip, .airstrike, .duel, .jurassic, .destroyer]
         demoFinishWithDone = true
         activeGag = (.whip, now, whipCaptions[0])
         tick(now: now)
@@ -257,37 +293,53 @@ final class SceneDirector {
 
         if case .working(let startedAt) = codexActivity {
             let elapsed = max(0, now.timeIntervalSince(startedAt))
-            if !firedWhip && elapsed >= preset.whipAt {
-                firedWhip = true
-                startAutoGag(.whip, now: now)
+            if isPaused(now: now) {
+                state = .working(elapsed: elapsed)
                 return
             }
-            if !firedAirstrike && elapsed >= preset.airstrikeAt {
-                firedAirstrike = true
-                startAutoGag(.airstrike, now: now)
-                return
+            if !firedWhip && elapsed >= preset.whipAt {
+                firedWhip = true
+                if enabledAutoScenes.contains(.whip) {
+                    startAutoGag(.whip, now: now)
+                    return
+                }
             }
             if !firedReinforcements && elapsed >= preset.reinforcementsAt {
                 firedReinforcements = true
-                startAutoGag(.reinforcements, now: now)
-                return
+                if enabledAutoScenes.contains(.reinforcements) {
+                    startAutoGag(.reinforcements, now: now)
+                    return
+                }
             }
             if !firedMegaWhip && elapsed >= preset.megaWhipAt {
                 firedMegaWhip = true
-                startAutoGag(.megaWhip, now: now)
-                return
+                if enabledAutoScenes.contains(.megaWhip) {
+                    startAutoGag(.megaWhip, now: now)
+                    return
+                }
+            }
+            if !firedAirstrike && elapsed >= preset.airstrikeAt {
+                firedAirstrike = true
+                if enabledAutoScenes.contains(.airstrike) {
+                    startAutoGag(.airstrike, now: now)
+                    return
+                }
             }
             if !firedDuel && elapsed >= preset.duelAt {
                 firedDuel = true
-                startAutoGag(.duel, now: now)
-                return
+                if enabledAutoScenes.contains(.duel) {
+                    startAutoGag(.duel, now: now)
+                    return
+                }
             }
             if firedDuel && elapsed >= nextCycleAt {
                 nextCycleAt = elapsed + preset.cycleInterval
-                let gags = GagKind.allCases
-                let pick = gags[cycleIndex % gags.count]
-                startAutoGag(pick, now: now)
-                return
+                let gags = GagKind.allCases.filter { enabledAutoScenes.contains($0) }
+                if !gags.isEmpty {
+                    let pick = gags[cycleIndex % gags.count]
+                    startAutoGag(pick, now: now)
+                    return
+                }
             }
             state = .working(elapsed: elapsed)
             return

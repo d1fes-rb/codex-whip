@@ -304,23 +304,25 @@ extension ReelArt {
     }
 
     func working(_ elapsed: CGFloat) {
-        drawCowboy(at: feet, direction: facing, mood: elapsed > 8 ? .angry : .calm, tap: abs(sin(elapsed * 5.2)) * 4.5)
+        let s = cowboyScale
+        drawCowboy(at: feet, direction: facing, scale: s, mood: elapsed > 8 ? .angry : .calm, tap: abs(sin(elapsed * 5.2)) * 4.5)
         let label = lettering("\(Int(elapsed))s", 11, cream)
         let w = label.size().width
-        let y = min(feet.y + 124, bounds.height - 19)
+        let y = min(feet.y + 124 * s, bounds.height - 19)
         fill(box(feet.x - w / 2 - 6, y - 2, w + 12, 18, 6), color(0x282B33, 0.94))
         label.draw(at: pt(feet.x - w / 2, y))
     }
 
     func done(_ p: CGFloat, _ aborted: Bool) {
+        let s = cowboyScale
         let out = smooth((p - 0.75) / 0.25)
         fade(1 - out) {
             let jump = abs(sin(p * 3 * .pi)) * 12 * (1 - p)
             let at = feet.offset(0, jump)
-            drawCowboy(at: at, direction: facing, mood: aborted ? .angry : .happy, pose: .cheer(6 * sin(p * 18)))
-            speech(aborted ? "STOPPED" : "DONE!", from: at.offset(0, 120), size: 17,
+            drawCowboy(at: at, direction: facing, scale: s, mood: aborted ? .angry : .happy, pose: .cheer(6 * sin(p * 18)))
+            speech(aborted ? "STOPPED" : "DONE!", from: at.offset(0, 120 * s), size: 17,
                    accent: aborted ? red : color(0x178748))
         }
-        fade(out) { drawCowboy(at: feet, direction: facing) }
+        fade(out) { drawCowboy(at: feet, direction: facing, scale: s) }
     }
 }

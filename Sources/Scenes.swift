@@ -4,10 +4,11 @@ extension ReelArt {
     // MARK: - Scene 1: MASSIVE WW2 B-17 Airstrike (Reel 00:04.0–00:07.3 1:1!)
 
     func airstrike(_ p: CGFloat) {
+        let cs = cowboyScale
         // 0.00–0.16: Walkie-talkie call
         if p < 0.16 {
-            drawCowboy(at: feet, direction: facing, mood: .shouting, pose: .radio)
-            speech("Air Support, come in!", from: feet.offset(-facing * 10, 118), dx: -facing * 72)
+            drawCowboy(at: feet, direction: facing, scale: cs, mood: .shouting, pose: .radio)
+            speech("Air Support, come in!", from: feet.offset(-facing * 10 * cs, 118 * cs), dx: -facing * 72)
             return
         }
         // 0.16–0.30: Cowboy panics, yells "TAKE COVER!!!" in bold red, and sprints off-screen!
@@ -17,8 +18,8 @@ extension ReelArt {
             let offX = runDir > 0 ? (bounds.width - feet.x + 80) : -(feet.x + 80)
             let curX = feet.x + offX * smooth(runT)
             let curFeet = pt(curX, feet.y + abs(sin(runT * 20)) * 5)
-            drawCowboy(at: curFeet, direction: runDir, mood: .shouting, pose: .panicRun(runT * 24))
-            speech("TAKE COVER!!!", from: curFeet.offset(-runDir * 10, 116),
+            drawCowboy(at: curFeet, direction: runDir, scale: cs, mood: .shouting, pose: .panicRun(runT * 24))
+            speech("TAKE COVER!!!", from: curFeet.offset(-runDir * 10 * cs, 116 * cs),
                    dx: -runDir * 44, size: 15.5, accent: red, urgent: true)
             return
         }
@@ -106,7 +107,7 @@ extension ReelArt {
                 let offX = runDir > 0 ? (bounds.width - feet.x + 80) : -(feet.x + 80)
                 let curX = feet.x + offX * (1 - backT)
                 let pose: Pose = backT < 0.92 ? .panicRun((1 - backT) * 16) : .relaxed
-                drawCowboy(at: pt(curX, feet.y), direction: facing, mood: .smirk, pose: pose)
+                drawCowboy(at: pt(curX, feet.y), direction: facing, scale: cs, mood: .smirk, pose: pose)
             }
         }
     }
@@ -353,11 +354,11 @@ extension ReelArt {
         for (text, tip) in labels {
             speech(text, from: tip, rise: 10 * scale, size: 11.5 * scale)
         }
-        drawCowboy(at: feet, direction: facing, mood: p < 0.32 ? .smirk : .shouting)
+        drawCowboy(at: feet, direction: facing, scale: cowboyScale, mood: p < 0.32 ? .smirk : .shouting)
         if p < 0.28 {
-            speech("Perfect. See you soon.", from: feet.offset(facing * 10, 118), dx: facing * 74, size: 13.5)
+            speech("Perfect. See you soon.", from: feet.offset(facing * 10 * cowboyScale, 118 * cowboyScale), dx: facing * 74, size: 13.5)
         } else if p > 0.62 && p < 0.88 {
-            speech("Faster!", from: feet.offset(facing * 10, 118), dx: facing * 42, size: 14.5)
+            speech("Faster!", from: feet.offset(facing * 10 * cowboyScale, 118 * cowboyScale), dx: facing * 42, size: 14.5)
         }
     }
 
@@ -604,16 +605,17 @@ extension ReelArt {
     // MARK: - Bonus Scene 4: ULTIMATE WORLD DESTROYER (From Reel Menu 00:10.6!)
 
     func worldDestroyer(_ p: CGFloat) {
+        let cs = cowboyScale
         let scale = min(1.15, max(0.75, bounds.width / 820))
-        let btnPos = feet.offset(facing * 36, 0)
+        let btnPos = feet.offset(facing * 36 * cs, 0)
 
         // 0.00–0.28: Cowboy puts on shades and slams big red launch button
         if p < 0.28 {
             let press = smooth((p - 0.16) / 0.08)
             drawRedButton(at: btnPos, pressed: press)
-            drawCowboy(at: feet, direction: facing, mood: .shades, pose: p > 0.14 ? .buttonPress : .relaxed)
+            drawCowboy(at: feet, direction: facing, scale: cs, mood: .shades, pose: p > 0.14 ? .buttonPress : .relaxed)
             speech(p < 0.16 ? "Nuclear option." : "LAUNCHING!!",
-                   from: feet.offset(facing * 8, 118), dx: facing * 56,
+                   from: feet.offset(facing * 8 * cs, 118 * cs), dx: facing * 56,
                    size: p < 0.16 ? 14.5 : 16, accent: p < 0.16 ? ink : red, urgent: p >= 0.16)
             return
         }
@@ -643,7 +645,7 @@ extension ReelArt {
                 fill(ellipse(mPos.offset(12 * scale, -10 * scale), 13 * scale, 10 * scale), color(0x3B3330))
                 fill(ellipse(mPos.offset(8 * scale, 14 * scale), 7 * scale, 6 * scale), color(0x3B3330))
                 drawRedButton(at: btnPos, pressed: 1)
-                drawCowboy(at: feet, direction: facing, mood: .shades, pose: .relaxed)
+                drawCowboy(at: feet, direction: facing, scale: cs, mood: .shades, pose: .relaxed)
             } else {
                 // Full-screen white-gold detonation flash
                 if age < 0.18 {
@@ -677,14 +679,14 @@ extension ReelArt {
                     stroke(ellipse(target.offset(0, stemH * 0.52), 78 * scale * rise, 16 * scale * rise), color(0xF5F6FA, 0.68), 5.0 * scale)
                 }
 
-                drawCowboy(at: feet, direction: facing, mood: .shades, pose: .relaxed)
+                drawCowboy(at: feet, direction: facing, scale: cs, mood: .shades, pose: .relaxed)
                 if age < 0.78 {
                     let size = min(30, bounds.width / 23)
                     comic("WORLD DESTROYED!!", pt(bounds.midX, bounds.height * 0.76), size, color(0xFF4C33), tilt: -0.02)
                 }
                 if age > 0.22 {
                     fade(fadeOut) {
-                        speech("Cool guys don't look.", from: feet.offset(facing * 10, 118), dx: facing * 64, size: 13.5)
+                        speech("Cool guys don't look.", from: feet.offset(facing * 10 * cs, 118 * cs), dx: facing * 64, size: 13.5)
                     }
                 }
             }

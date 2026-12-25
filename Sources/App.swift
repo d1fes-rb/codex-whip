@@ -8,6 +8,9 @@ private enum PrefKey {
     static let enabled = "cxwhip.enabled"
     static let showBubbles = "cxwhip.showBubbles"
     static let showWhenIdle = "cxwhip.showWhenIdle"
+    static let onlyWhenCodexRuns = "cxwhip.onlyWhenCodexRuns"
+    static let cowboyScale = "cxwhip.cowboyScale"
+    static let enabledAutoScenes = "cxwhip.enabledAutoScenes"
     static let relX = "cxwhip.relX"
     static let relY = "cxwhip.relY"
 }
@@ -54,17 +57,20 @@ func resolveAppBundleURL() -> URL? {
 enum CxWhipCommand: String, CaseIterable {
     case demo
     case whip
-    case mega
-    case destroyer
-    case airstrike
     case reinforcements
+    case mega
+    case airstrike
     case duel
     case jurassic
+    case destroyer
     case impatient
     case normal
     case chill
     case on
     case off
+    case pause
+    case resume
+    case settings
     case status
     case quit
 
@@ -76,24 +82,32 @@ enum CxWhipCommand: String, CaseIterable {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let watcher = CodexWatcher()
     private let director = SceneDirector()
+    private let launchAgent = LaunchAgentManager()
     private let effectsView = EffectsView()
     private let cowboyView = CowboyHitView()
     private var effectsPanel: OverlayPanel!
     private var cowboyPanel: OverlayPanel!
+    private var settingsController: SettingsWindowController?
 
     private var currentTarget: TerminalTarget?
     private var geometryTimer: Timer?
     private var lastGeometryCheck: TimeInterval = 0
+    private var lastCodexProcessCheck: TimeInterval = 0
+    private var codexRunning = false
     private var lastMouseLocation: NSPoint?
     private var animationTimer: Timer?
     private var animationInterval: TimeInterval = 0
     private var showWhenIdle: Bool = true
+    private var onlyWhenCodexRuns: Bool = true
+    private var cowboyScale: CowboyScale = .normal
 
     // Relative position of Cowboy's feet inside terminal's overlayRect.
     private var cowboyRelX = ReelArt.defaultX
     private var cowboyRelY = ReelArt.defaultY
 
-    private let cowboySize = CGSize(width: 84, height: 126)
+    private var cowboySize: CGSize {
+        CGSize(width: round(84 * cowboyScale.factor), height: round(126 * cowboyScale.factor))
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         loadPreferences()
@@ -130,12 +144,126 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ws.addObserver(self, selector: #selector(refreshGeometry), name: name, object: nil)
         }
 
+        cowboyView.cowboyScale = cowboyScale.factor
+        effectsView.cowboyScale = cowboyScale.factor
+
         watcher.start { [weak self] activity in
             guard let self = self else { return }
+            self.lastCodexProcessCheck = 0
             self.director.updateCodexActivity(activity)
             self.syncAnimationState()
         }
         refreshGeometry()
+    }
+
+    private func currentSettingsSnapshot() -> SettingsWindowController.Snapshot {
+        SettingsWindowController.Snapshot(
+            preset: director.preset,
+            cowboyScale: cowboyScale,
+            onlyWhenCodexRuns: onlyWhenCodexRuns,
+            showWhenIdle: showWhenIdle,
+            showBubbles: effectsView.showBubbles,
+            autoWhipEnabled: director.enabled,
+            launchAtLogin: launchAgent.isEnabled(),
+            enabledAutoScenes: director.enabledAutoScenes,
+            isPaused: director.isPaused()
+        )
+    }
+
+    private func refreshSettingsWindow() {
+        settingsController?.refresh(snapshot: currentSettingsSnapshot())
+    }
+
+    private func openSettingsWindow() {
+        if settingsController == nil {
+            let callbacks = SettingsWindowController.Callbacks(
+                onPresetChange: { [weak self] preset in
+                    guard let self = self else { return }
+                    self.director.preset = preset
+                    self.savePreferences()
+                    self.refreshSettingsWindow()
+                },
+                onScaleChange: { [weak self] scale in
+                    self?.applyCowboyScale(scale)
+                },
+                onOnlyWhenCodexRunsChange: { [weak self] value in
+                    guard let self = self else { return }
+                    self.onlyWhenCodexRuns = value
+                    self.lastCodexProcessCheck = 0
+                    self.savePreferences()
+                    self.syncAnimationState()
+                    self.refreshSettingsWindow()
+                },
+                onShowWhenIdleChange: { [weak self] value in
+                    guard let self = self else { return }
+                    self.showWhenIdle = value
+                    self.savePreferences()
+                    self.syncAnimationState()
+                    self.refreshSettingsWindow()
+                },
+                onShowBubblesChange: { [weak self] value in
+                    guard let self = self else { return }
+                    self.effectsView.showBubbles = value
+                    self.effectsView.needsDisplay = true
+                    self.savePreferences()
+                    self.refreshSettingsWindow()
+                },
+                onAutoWhipChange: { [weak self] value in
+                    guard let self = self else { return }
+                    self.director.enabled = value
+                    self.savePreferences()
+                    self.syncAnimationState()
+                    self.refreshSettingsWindow()
+                },
+                onLaunchAtLoginChange: { [weak self] value in
+                    self?.setLaunchAtLogin(value)
+                },
+                onSceneToggle: { [weak self] kind, enabled in
+                    guard let self = self else { return }
+                    if enabled {
+                        self.director.enabledAutoScenes.insert(kind)
+                    } else {
+                        self.director.enabledAutoScenes.remove(kind)
+                    }
+                    self.savePreferences()
+                    self.refreshSettingsWindow()
+                },
+                onResetPosition: { [weak self] in
+                    self?.menuResetPosition()
+                },
+                onTogglePause: { [weak self] in
+                    self?.menuTogglePause()
+                },
+                onRunDemo: { [weak self] in
+                    self?.execute(.demo)
+                }
+            )
+            settingsController = SettingsWindowController(callbacks: callbacks)
+        }
+        settingsController?.present(snapshot: currentSettingsSnapshot())
+    }
+
+    private func applyCowboyScale(_ scale: CowboyScale) {
+        cowboyScale = scale
+        cowboyView.cowboyScale = scale.factor
+        effectsView.cowboyScale = scale.factor
+        savePreferences()
+        if let target = currentTarget {
+            positionCowboy(in: target.overlayRect())
+        }
+        effectsView.needsDisplay = true
+        refreshSettingsWindow()
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        let appURL = resolveAppBundleURL() ?? Bundle.main.bundleURL
+        let execPath = appURL.appendingPathComponent("Contents/MacOS/CxWhip").path
+        do {
+            try launchAgent.setEnabled(enabled, executablePath: execPath)
+        } catch {
+            fputs("LaunchAgent error: \(error)\n", stderr)
+        }
+        refreshSettingsWindow()
     }
 
     private func buildContextMenu() -> NSMenu {
@@ -145,24 +273,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(titleItem)
         menu.addItem(.separator())
 
-        menu.addItem(NSMenuItem(title: "💥 MEGA ULTRA GIGA WHIP", action: #selector(menuMega), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "☢️ ULTIMATE WORLD DESTROYER", action: #selector(menuDestroyer), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "⚡ Whip Now", action: #selector(menuWhip), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "📣 Call Reinforcements", action: #selector(menuReinforcements), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "💥 MEGA ULTRA GIGA WHIP", action: #selector(menuMega), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "✈️ Call Airstrike", action: #selector(menuAirstrike), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "🤠 Duel vs Codex", action: #selector(menuDuel), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "🦖 Jurassic Whip", action: #selector(menuJurassic), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "☢️ ULTIMATE WORLD DESTROYER", action: #selector(menuDestroyer), keyEquivalent: ""))
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "⚡ Whip Now", action: #selector(menuWhip), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "🎬 Demo All Scenes", action: #selector(menuDemo), keyEquivalent: ""))
+        let pauseTitle = director.isPaused() ? "Resume Auto-Whip" : "Pause for 30 min"
+        menu.addItem(NSMenuItem(title: pauseTitle, action: #selector(menuTogglePause), keyEquivalent: ""))
         menu.addItem(.separator())
 
         let autoItem = NSMenuItem(title: "Auto-Whip When Slow", action: #selector(menuToggleAuto), keyEquivalent: "")
         autoItem.state = director.enabled ? .on : .off
         menu.addItem(autoItem)
 
+        let onlyCodexItem = NSMenuItem(title: "Only When Codex Runs", action: #selector(menuToggleOnlyCodex), keyEquivalent: "")
+        onlyCodexItem.state = onlyWhenCodexRuns ? .on : .off
+        menu.addItem(onlyCodexItem)
+
         let bubblesItem = NSMenuItem(title: "Speech Bubbles", action: #selector(menuToggleBubbles), keyEquivalent: "")
         bubblesItem.state = effectsView.showBubbles ? .on : .off
         menu.addItem(bubblesItem)
+
+        let idleItem = NSMenuItem(title: "Show When Idle", action: #selector(menuToggleIdle), keyEquivalent: "")
+        idleItem.state = showWhenIdle ? .on : .off
+        menu.addItem(idleItem)
+
+        let loginItem = NSMenuItem(title: "Launch at Login", action: #selector(menuToggleLaunchLogin), keyEquivalent: "")
+        loginItem.state = launchAgent.isEnabled() ? .on : .off
+        menu.addItem(loginItem)
 
         let speedMenu = NSMenu()
         for preset in ThresholdPreset.allCases {
@@ -175,11 +317,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         speedRoot.submenu = speedMenu
         menu.addItem(speedRoot)
 
-        let idleItem = NSMenuItem(title: "Show When Idle", action: #selector(menuToggleIdle), keyEquivalent: "")
-        idleItem.state = showWhenIdle ? .on : .off
-        menu.addItem(idleItem)
+        let sizeMenu = NSMenu()
+        for scale in CowboyScale.allCases {
+            let item = NSMenuItem(title: scale.rawValue, action: #selector(menuSelectScale(_:)), keyEquivalent: "")
+            item.representedObject = scale
+            item.state = scale == cowboyScale ? .on : .off
+            sizeMenu.addItem(item)
+        }
+        let sizeRoot = NSMenuItem(title: "Size", action: nil, keyEquivalent: "")
+        sizeRoot.submenu = sizeMenu
+        menu.addItem(sizeRoot)
+
+        let scenesMenu = NSMenu()
+        for kind in GagKind.allCases {
+            let item = NSMenuItem(title: kind.displayName, action: #selector(menuToggleAutoScene(_:)), keyEquivalent: "")
+            item.representedObject = kind
+            item.state = director.enabledAutoScenes.contains(kind) ? .on : .off
+            scenesMenu.addItem(item)
+        }
+        let scenesRoot = NSMenuItem(title: "Auto-Scenes", action: nil, keyEquivalent: "")
+        scenesRoot.submenu = scenesMenu
+        menu.addItem(scenesRoot)
 
         menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(menuSettings), keyEquivalent: ","))
         menu.addItem(NSMenuItem(title: "Reset Position", action: #selector(menuResetPosition), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Quit CxWhip", action: #selector(menuQuit), keyEquivalent: ""))
         return menu
@@ -187,11 +348,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func statusTitle() -> String {
         if director.isDemoActive { return "Demo Mode" }
+        if director.isPaused() { return "Paused (Right-click to resume)" }
         if case .working(let startedAt) = director.codexActivity {
             let secs = max(0, Int(Date().timeIntervalSince(startedAt)))
             return "Codex: Working (\(secs)s)"
         }
-        return "Codex: Idle (Right-click Cowboy)"
+        return codexRunning ? "Codex: Idle (Right-click Cowboy)" : "Codex: Not running"
     }
 
     @objc private func menuMega() { execute(.mega) }
@@ -207,25 +369,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         director.enabled.toggle()
         savePreferences()
         syncAnimationState()
+        refreshSettingsWindow()
+    }
+
+    @objc private func menuToggleOnlyCodex() {
+        onlyWhenCodexRuns.toggle()
+        lastCodexProcessCheck = 0
+        savePreferences()
+        syncAnimationState()
+        refreshSettingsWindow()
     }
 
     @objc private func menuToggleBubbles() {
         effectsView.showBubbles.toggle()
         effectsView.needsDisplay = true
         savePreferences()
+        refreshSettingsWindow()
     }
 
     @objc private func menuToggleIdle() {
         showWhenIdle.toggle()
         savePreferences()
         syncAnimationState()
+        refreshSettingsWindow()
+    }
+
+    @objc private func menuToggleLaunchLogin() {
+        setLaunchAtLogin(!launchAgent.isEnabled())
+    }
+
+    @objc private func menuTogglePause() {
+        if director.isPaused() {
+            director.resume()
+        } else {
+            director.pause(minutes: 30)
+        }
+        syncAnimationState()
+        refreshSettingsWindow()
     }
 
     @objc private func menuSelectPreset(_ sender: NSMenuItem) {
         if let preset = sender.representedObject as? ThresholdPreset {
             director.preset = preset
             savePreferences()
+            refreshSettingsWindow()
         }
+    }
+
+    @objc private func menuSelectScale(_ sender: NSMenuItem) {
+        if let scale = sender.representedObject as? CowboyScale {
+            applyCowboyScale(scale)
+        }
+    }
+
+    @objc private func menuToggleAutoScene(_ sender: NSMenuItem) {
+        if let kind = sender.representedObject as? GagKind {
+            if director.enabledAutoScenes.contains(kind) {
+                director.enabledAutoScenes.remove(kind)
+            } else {
+                director.enabledAutoScenes.insert(kind)
+            }
+            savePreferences()
+            refreshSettingsWindow()
+        }
+    }
+
+    @objc private func menuSettings() {
+        openSettingsWindow()
     }
 
     @objc private func menuResetPosition() {
@@ -247,14 +457,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let preset = ThresholdPreset(rawValue: rawPreset) {
             director.preset = preset
         }
+        if let rawScale = defaults.string(forKey: PrefKey.cowboyScale),
+           let scale = CowboyScale(rawValue: rawScale) {
+            cowboyScale = scale
+        }
         if defaults.object(forKey: PrefKey.enabled) != nil {
             director.enabled = defaults.bool(forKey: PrefKey.enabled)
+        }
+        if defaults.object(forKey: PrefKey.onlyWhenCodexRuns) != nil {
+            onlyWhenCodexRuns = defaults.bool(forKey: PrefKey.onlyWhenCodexRuns)
         }
         if defaults.object(forKey: PrefKey.showBubbles) != nil {
             effectsView.showBubbles = defaults.bool(forKey: PrefKey.showBubbles)
         }
         if defaults.object(forKey: PrefKey.showWhenIdle) != nil {
             showWhenIdle = defaults.bool(forKey: PrefKey.showWhenIdle)
+        }
+        if let rawScenes = defaults.stringArray(forKey: PrefKey.enabledAutoScenes) {
+            director.enabledAutoScenes = Set(rawScenes.compactMap { GagKind(rawValue: $0) })
         }
         if defaults.object(forKey: PrefKey.relX) != nil {
             cowboyRelX = CGFloat(limit(defaults.double(forKey: PrefKey.relX), 0.05, 0.95))
@@ -267,9 +487,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func savePreferences() {
         let defaults = UserDefaults.standard
         defaults.set(director.preset.rawValue, forKey: PrefKey.preset)
+        defaults.set(cowboyScale.rawValue, forKey: PrefKey.cowboyScale)
         defaults.set(director.enabled, forKey: PrefKey.enabled)
+        defaults.set(onlyWhenCodexRuns, forKey: PrefKey.onlyWhenCodexRuns)
         defaults.set(effectsView.showBubbles, forKey: PrefKey.showBubbles)
         defaults.set(showWhenIdle, forKey: PrefKey.showWhenIdle)
+        defaults.set(director.enabledAutoScenes.map { $0.rawValue }, forKey: PrefKey.enabledAutoScenes)
         defaults.set(Double(cowboyRelX), forKey: PrefKey.relX)
         defaults.set(Double(cowboyRelY), forKey: PrefKey.relY)
     }
@@ -287,12 +510,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func positionCowboy(in rect: CGRect) {
+        let size = cowboySize
         let footX = max(44, min(rect.width - 44, cowboyRelX * rect.width))
-        let footY = max(24, min(rect.height - 116, cowboyRelY))
+        let footY = max(24, min(rect.height - 116 * cowboyScale.factor, cowboyRelY))
         effectsView.cowboyAnchor = CGPoint(x: footX, y: footY)
         cowboyView.direction = footX < min(210, rect.width * 0.30) ? 1 : -1
-        let panelOrigin = CGPoint(x: rect.minX + footX - cowboySize.width * 0.5, y: rect.minY + footY - 12)
-        cowboyPanel.setFrame(CGRect(origin: panelOrigin, size: cowboySize), display: false)
+        let panelOrigin = CGPoint(x: rect.minX + footX - size.width * 0.5, y: rect.minY + footY - 12 * cowboyScale.factor)
+        cowboyPanel.setFrame(CGRect(origin: panelOrigin, size: size), display: false)
     }
 
     @objc private func handleCommandNotification(_ note: Notification) {
@@ -326,18 +550,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .impatient:
             director.preset = .impatient
             savePreferences()
+            refreshSettingsWindow()
         case .normal:
             director.preset = .normal
             savePreferences()
+            refreshSettingsWindow()
         case .chill:
             director.preset = .chill
             savePreferences()
+            refreshSettingsWindow()
         case .on:
             director.enabled = true
             savePreferences()
+            refreshSettingsWindow()
         case .off:
             director.enabled = false
             savePreferences()
+            refreshSettingsWindow()
+        case .pause:
+            director.pause(minutes: 30)
+            refreshSettingsWindow()
+        case .resume:
+            director.resume()
+            refreshSettingsWindow()
+        case .settings:
+            openSettingsWindow()
+            return
         case .status:
             return
         case .quit:
@@ -372,6 +610,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             t.tolerance = 0.10
             geometryTimer = t
+        }
+
+        let nowUptime = ProcessInfo.processInfo.systemUptime
+        if nowUptime - lastCodexProcessCheck >= 1.0 {
+            lastCodexProcessCheck = nowUptime
+            codexRunning = ProcessMonitor.isInteractiveCodexRunning()
         }
 
         let mainHeight = TerminalTarget.primaryScreenHeight()
@@ -411,7 +655,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             if effectsPanel.isVisible { effectsPanel.orderOut(nil) }
             stopAnimationTimer()
-            if showWhenIdle && director.enabled {
+            let canShowIdle = showWhenIdle && director.enabled && (!onlyWhenCodexRuns || codexRunning)
+            if canShowIdle {
                 cowboyView.shouldDrawCowboy = true
                 if !cowboyPanel.isVisible || !target.hasOverlay(cowboyPanel.windowNumber, in: windows) {
                     cowboyPanel.orderFrontRegardless()
@@ -473,18 +718,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 func printUsage() {
     print("""
     Usage: cxwhip [command]
-      --render-previews <dir>  Write scene previews
-      demo            Run all 7 scenes + done
+      --render-previews <dir>    Write scene previews
+      --render-gif-frames <dir>  Write animated GIF frames
+      demo            Run all 7 scenes + done (Whip → Reinforcements → Mega → Airstrike → Duel → Jurassic → Destroyer)
       whip            Classic whip crack
-      mega            MEGA ULTRA GIGA WHIP (full-window spiderweb shatter)
-      destroyer       ULTIMATE WORLD DESTROYER (orbital meteor + mushroom cloud)
-      airstrike       Walkie-talkie + TAKE COVER sprint + 3-bomber airstrike
       reinforcements  10-hat stickman swarm
+      mega            MEGA ULTRA GIGA WHIP (full-window spiderweb shatter)
+      airstrike       Walkie-talkie + TAKE COVER sprint + 3-bomber airstrike
       duel            Wild West horse duel vs Codex (with tumbleweed!)
       jurassic        Jurassic Whip (Cowboy riding a roaring T-Rex!)
+      destroyer       ULTIMATE WORLD DESTROYER (orbital meteor + mushroom cloud)
       impatient       Threshold preset (5s / 12s / 20s / 28s / 36s)
       normal          Threshold preset (15s / 30s / 45s / 60s / 75s)
       chill           Threshold preset (30s / 60s / 90s / 110s / 130s)
+      pause           Pause auto-whip for 30 minutes
+      resume          Resume auto-whip immediately
+      settings        Open native Settings window
       on | off        Enable or disable overlay
       status          Show running status, PID, and resolved bundle path
       quit            Stop background CxWhip.app
@@ -591,7 +840,7 @@ func runTests() -> Int32 {
     try? FileManager.default.removeItem(at: tempRoot)
     try? FileManager.default.removeItem(at: tempRoot2)
 
-    // 2. Escalation thresholds & manual/demo director tests
+    // 2. Escalation order, auto-scene filtering, pause/resume & manual/demo director tests
     let director = SceneDirector()
     director.preset = .normal
     let t0 = Date(timeIntervalSince1970: 1000)
@@ -601,13 +850,36 @@ func runTests() -> Int32 {
     director.tick(now: t0.addingTimeInterval(15))
     if case .whip = director.state {} else { preconditionFailure("Expected whip at 15s") }
     director.tick(now: t0.addingTimeInterval(30))
-    if case .airstrike = director.state {} else { preconditionFailure("Expected airstrike at 30s") }
+    if case .reinforcements = director.state {} else { preconditionFailure("Expected reinforcements at 30s") }
     director.tick(now: t0.addingTimeInterval(45))
-    if case .reinforcements = director.state {} else { preconditionFailure("Expected reinforcements at 45s") }
+    if case .megaWhip = director.state {} else { preconditionFailure("Expected megaWhip at 45s") }
     director.tick(now: t0.addingTimeInterval(60))
-    if case .megaWhip = director.state {} else { preconditionFailure("Expected megaWhip at 60s") }
+    if case .airstrike = director.state {} else { preconditionFailure("Expected airstrike at 60s") }
     director.tick(now: t0.addingTimeInterval(75))
     if case .duel = director.state {} else { preconditionFailure("Expected duel at 75s") }
+
+    // Auto-scene filtering skips disabled stage without blocking later stages
+    let filterDirector = SceneDirector()
+    filterDirector.preset = .impatient
+    filterDirector.enabledAutoScenes = [.whip, .megaWhip]
+    filterDirector.updateCodexActivity(.working(startedAt: t0), now: t0)
+    filterDirector.tick(now: t0.addingTimeInterval(5))
+    if case .whip = filterDirector.state {} else { preconditionFailure("Expected whip at 5s") }
+    filterDirector.tick(now: t0.addingTimeInterval(12))
+    if case .working = filterDirector.state {} else { preconditionFailure("Expected skipped reinforcements at 12s") }
+    filterDirector.tick(now: t0.addingTimeInterval(20))
+    if case .megaWhip = filterDirector.state {} else { preconditionFailure("Expected megaWhip at 20s") }
+
+    // Pause / resume suppresses auto-whip and restores it cleanly
+    let pauseDirector = SceneDirector()
+    pauseDirector.preset = .impatient
+    pauseDirector.pause(minutes: 30, now: t0)
+    precondition(pauseDirector.isPaused(now: t0))
+    pauseDirector.updateCodexActivity(.working(startedAt: t0), now: t0.addingTimeInterval(10))
+    if case .working = pauseDirector.state {} else { preconditionFailure("Expected .working while paused") }
+    pauseDirector.resume(now: t0.addingTimeInterval(10))
+    precondition(!pauseDirector.isPaused(now: t0.addingTimeInterval(10)))
+    if case .whip = pauseDirector.state {} else { preconditionFailure("Expected whip immediately after resume") }
 
     director.updateCodexActivity(.completed(at: t0.addingTimeInterval(82)), now: t0.addingTimeInterval(82))
     if case .done(_, let aborted) = director.state, !aborted {} else { preconditionFailure("Expected done") }
@@ -619,6 +891,21 @@ func runTests() -> Int32 {
     director.startDemo(now: t0.addingTimeInterval(100))
     if case .whip = director.state {} else { preconditionFailure("Expected demo start with whip") }
 
+    // ProcessMonitor & LaunchAgentManager unit tests
+    precondition(ProcessMonitor.matchesInteractiveCodex(comm: "codex", tdev: 268435456))
+    precondition(!ProcessMonitor.matchesInteractiveCodex(comm: "codex", tdev: -1))
+    precondition(!ProcessMonitor.matchesInteractiveCodex(comm: "zsh", tdev: 268435456))
+
+    let tempPlist = FileManager.default.temporaryDirectory
+        .appendingPathComponent("cxwhip_agent_\(ProcessInfo.processInfo.processIdentifier)/local.cxwhip.plist")
+    let agent = LaunchAgentManager(plistURL: tempPlist)
+    precondition(!agent.isEnabled())
+    try! agent.setEnabled(true, executablePath: "/Applications/CxWhip.app/Contents/MacOS/CxWhip")
+    precondition(agent.isEnabled())
+    try! agent.setEnabled(false, executablePath: "/Applications/CxWhip.app/Contents/MacOS/CxWhip")
+    precondition(!agent.isEnabled())
+    try? FileManager.default.removeItem(at: tempPlist.deletingLastPathComponent())
+
     // 3. CLI command parsing tests
     precondition(CxWhipCommand.parse("demo") == .demo)
     precondition(CxWhipCommand.parse("MEGA") == .mega)
@@ -627,6 +914,9 @@ func runTests() -> Int32 {
     precondition(CxWhipCommand.parse("reinforcements") == .reinforcements)
     precondition(CxWhipCommand.parse("duel") == .duel)
     precondition(CxWhipCommand.parse("jurassic") == .jurassic)
+    precondition(CxWhipCommand.parse("settings") == .settings)
+    precondition(CxWhipCommand.parse("pause") == .pause)
+    precondition(CxWhipCommand.parse("resume") == .resume)
     precondition(CxWhipCommand.parse("status") == .status)
     precondition(CxWhipCommand.parse("invalid") == nil)
     if let bundleURL = resolveAppBundleURL() {
@@ -735,7 +1025,23 @@ func runTests() -> Int32 {
         precondition(nonZeroAlpha > 50, "Expected visible pixels on narrow window for \(state)")
     }
 
-    print("OK: CxWhip tests passed (parser, watcher recovery, director, CLI, multi-terminal geometry, \(scenes.count) keyframes, \(narrowScenes.count) narrow keyframes)")
+    // 7. CowboyScale rendering checks (.compact and .large)
+    for scale in [CowboyScale.compact, CowboyScale.large] {
+        let w = 900, h = 600
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ReelArt.render(state: .whip(progress: 0.55, caption: "Move it!"), in: ctx,
+                       bounds: CGRect(x: 0, y: 0, width: w, height: h),
+                       cowboyFeet: CGPoint(x: 640, y: 68), cowboyScale: scale.factor)
+        let ptr = ctx.data!.assumingMemoryBound(to: UInt8.self)
+        var nonZeroAlpha = 0
+        for i in stride(from: 3, to: w * h * 4, by: 4) {
+            if ptr[i] > 0 { nonZeroAlpha += 1 }
+        }
+        precondition(nonZeroAlpha > 50, "Expected visible pixels for scale \(scale.rawValue)")
+    }
+
+    print("OK: CxWhip tests passed (parser, watcher recovery, director v1.1 order/filter/pause, ProcessMonitor, LaunchAgent, CLI, multi-terminal geometry, \(scenes.count) keyframes, \(narrowScenes.count) narrow keyframes, 2 scale checks)")
     return 0
 }
 
@@ -754,6 +1060,19 @@ enum CxWhipMain {
                     return
                 } catch {
                     fputs("Could not render previews: \(error)\n", stderr)
+                    exit(1)
+                }
+            }
+            if first == "--render-gif-frames" {
+                guard args.count == 2 else {
+                    fputs("Usage: cxwhip --render-gif-frames <dir>\n", stderr)
+                    exit(1)
+                }
+                do {
+                    try Previews.writeGifFrames(to: URL(fileURLWithPath: args[1], isDirectory: true))
+                    return
+                } catch {
+                    fputs("Could not render GIF frames: \(error)\n", stderr)
                     exit(1)
                 }
             }

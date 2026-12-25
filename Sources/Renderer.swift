@@ -1,9 +1,34 @@
 import AppKit
 
+enum CowboyScale: String, CaseIterable {
+    case compact = "Compact (75%)"
+    case normal = "Normal (100%)"
+    case large = "Large (125%)"
+
+    var factor: CGFloat {
+        switch self {
+        case .compact: return 0.75
+        case .normal: return 1.0
+        case .large: return 1.25
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .compact: return "Compact 75%"
+        case .normal: return "Normal 100%"
+        case .large: return "Large 125%"
+        }
+    }
+}
+
 // Only this small panel receives mouse events. The full-size canvas is click-through.
 final class CowboyHitView: NSView {
     var direction: CGFloat = -1 {
         didSet { if oldValue != direction { needsDisplay = true } }
+    }
+    var cowboyScale: CGFloat = 1.0 {
+        didSet { if oldValue != cowboyScale { needsDisplay = true } }
     }
     var shouldDrawCowboy = true {
         didSet { if oldValue != shouldDrawCowboy { needsDisplay = true } }
@@ -26,7 +51,9 @@ final class CowboyHitView: NSView {
                 ctx.translateBy(x: bounds.width, y: 0)
                 ctx.scaleBy(x: -1, y: 1)
             }
-            ReelArt.render(state: .idle, in: ctx, bounds: bounds, cowboyFeet: pt(bounds.midX, 12))
+            ReelArt.render(state: .idle, in: ctx, bounds: bounds,
+                           cowboyFeet: pt(bounds.midX, 12 * cowboyScale),
+                           cowboyScale: cowboyScale)
         } else {
             // Keep the non-activating panel hittable when the effects view draws the cowboy.
             ctx.setFillColor(color(0, 0.004))
@@ -72,6 +99,7 @@ final class EffectsView: NSView {
     var sceneState: SceneState = .idle
     var cowboyAnchor: CGPoint = CGPoint(x: 420, y: 74)
     var showBubbles: Bool = true
+    var cowboyScale: CGFloat = 1.0
 
     override var isOpaque: Bool { false }
 
@@ -81,7 +109,9 @@ final class EffectsView: NSView {
             return
         }
         ctx.clear(dirtyRect)
-        ReelArt.render(state: sceneState, in: ctx, bounds: bounds, cowboyFeet: cowboyAnchor, showBubbles: showBubbles)
+        ReelArt.render(state: sceneState, in: ctx, bounds: bounds,
+                       cowboyFeet: cowboyAnchor, showBubbles: showBubbles,
+                       cowboyScale: cowboyScale)
     }
 }
 
@@ -119,15 +149,18 @@ struct ReelArt {
     let bounds: CGRect
     let feet: CGPoint
     let showBubbles: Bool
+    let cowboyScale: CGFloat
     var target: CGPoint { pt(min(210, bounds.width * 0.30), min(150, bounds.height * 0.34)) }
     var facing: CGFloat { feet.x < target.x ? 1 : -1 }
 
     static let defaultX: CGFloat = 0.80
     static let defaultY: CGFloat = 84
 
-    static func render(state: SceneState, in ctx: CGContext, bounds: CGRect, cowboyFeet: CGPoint, showBubbles: Bool = true) {
+    static func render(state: SceneState, in ctx: CGContext, bounds: CGRect, cowboyFeet: CGPoint,
+                       showBubbles: Bool = true, cowboyScale: CGFloat = 1.0) {
         guard bounds.width > 20 && bounds.height > 20 else { return }
-        let art = ReelArt(c: ctx, bounds: bounds, feet: cowboyFeet, showBubbles: showBubbles)
+        let art = ReelArt(c: ctx, bounds: bounds, feet: cowboyFeet,
+                          showBubbles: showBubbles, cowboyScale: cowboyScale)
         ctx.saveGState()
         defer { ctx.restoreGState() }
         ctx.setAllowsAntialiasing(true)
@@ -137,7 +170,7 @@ struct ReelArt {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
         defer { NSGraphicsContext.restoreGraphicsState() }
         switch state {
-        case .idle: art.drawCowboy(at: cowboyFeet)
+        case .idle: art.drawCowboy(at: cowboyFeet, scale: cowboyScale)
         case .working(let elapsed): art.working(elapsed)
         case .whip(let p, let caption): art.whip(p, caption)
         case .megaWhip(let p): art.megaWhip(p)
